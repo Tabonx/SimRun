@@ -91,35 +91,30 @@ void SRMacTakeInput(void) {
   });
   // What makes text of its keys keeps to itself that it has nothing for one: it asks for noop:, or for a command or text that nobody takes.
   SEL command = @selector(doCommandBySelector:), insert = @selector(insertText:);
-  void (*forward)(id, SEL, SEL) = (void *)SRMacMethod(NSResponder.class, command);
-  SRReplace(NSResponder.class, command, ^(NSResponder *first, SEL action) {
+  SRForward(NSResponder.class, command, forward, void (*)(id, SEL, SEL), ^(NSResponder *first, SEL action) {
     Asked(first, action);
     forward(first, command, action);
   });
-  void (*pass)(id, SEL, id) = (void *)SRMacMethod(NSResponder.class, insert);
-  SRReplace(NSResponder.class, insert, ^(NSResponder *first, id text) {
+  SRForward(NSResponder.class, insert, pass, void (*)(id, SEL, id), ^(NSResponder *first, id text) {
     Asked(first, insert);
     pass(first, insert, text);
   });
   // A text view with Command held asks for nothing. One that can't be edited drops what it is asked.
   SEL keyDown = @selector(keyDown:), type = @selector(insertText:replacementRange:);
-  void (*take)(id, SEL, NSEvent *) = (void *)SRMacMethod(NSTextView.class, keyDown);
-  SRReplace(NSTextView.class, keyDown, ^(NSTextView *view, NSEvent *key) {
+  SRForward(NSTextView.class, keyDown, take, void (*)(id, SEL, NSEvent *), ^(NSTextView *view, NSEvent *key) {
     if (key.modifierFlags & NSEventModifierFlagCommand) {
       SRMacNothingTook(key);
     }
     take(view, keyDown, key);
   });
-  void (*perform)(id, SEL, SEL) = (void *)SRMacMethod(NSTextView.class, command);
-  SRReplace(NSTextView.class, command, ^(NSTextView *view, SEL action) {
+  SRForward(NSTextView.class, command, perform, void (*)(id, SEL, SEL), ^(NSTextView *view, SEL action) {
     gNothing = nil;
     if (action == sel_registerName("noop:") || (!view.editable && (action == @selector(insertNewline:) || action == @selector(complete:)))) {
       SRMacNothingTook(NSApp.currentEvent);
     }
     perform(view, command, action);
   });
-  void (*put)(id, SEL, id, NSRange) = (void *)SRMacMethod(NSTextView.class, type);
-  SRReplace(NSTextView.class, type, ^(NSTextView *view, id text, NSRange range) {
+  SRForward(NSTextView.class, type, put, void (*)(id, SEL, id, NSRange), ^(NSTextView *view, id text, NSRange range) {
     if (!view.editable && NSApp.currentEvent.type == NSEventTypeKeyDown) {
       SRMacNothingTook(NSApp.currentEvent);
     }
@@ -134,9 +129,16 @@ void SRMacTakeInput(void) {
 // ---------------------------------------------------------------- the mouse
 extern void CGEventSetWindowLocation(CGEventRef event, CGPoint fromTopLeft);
 
+CGPoint SRMacTurned(CGPoint p) {
+  return CGPointMake(p.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y);
+}
 NSPoint SRMacOnScreen(CGPoint p) {
   CGPoint origin = SRMacBounds().origin;
-  return NSMakePoint(p.x + origin.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y - origin.y);
+  return SRMacTurned(CGPointMake(p.x + origin.x, p.y + origin.y));
+}
+CGRect SRMacFromScreen(NSRect r, CGPoint origin) {
+  CGPoint p = SRMacTurned(CGPointMake(NSMinX(r), NSMaxY(r)));
+  return CGRectMake(p.x - origin.x, p.y - origin.y, r.size.width, r.size.height);
 }
 static NSWindow *WindowBelow(NSInteger number, NSPoint point) {   // 0: the front one there
   for (NSWindow *window in SRMacWindows()) {
@@ -147,7 +149,7 @@ static NSWindow *WindowBelow(NSInteger number, NSPoint point) {   // 0: the fron
   }
   return nil;
 }
-static NSWindow *WindowUnder(NSPoint point) {
+NSWindow *SRMacWindowAt(NSPoint point) {
   return WindowBelow(0, point);
 }
 static __weak NSWindow *gAimed;   // at this point, whatever is in front of it there
@@ -156,20 +158,14 @@ void SRMacAimAt(NSWindow *window, CGPoint p) {
   gAimed = window;
   gAt = SRMacOnScreen(p);
 }
-NSWindow *SRMacWindowAt(CGPoint p) {
-  return WindowUnder(SRMacOnScreen(p));
-}
-static NSView *ViewUnder(NSWindow *window, NSPoint point) {
+NSView *SRMacViewAt(NSWindow *window, NSPoint point) {
   NSView *frame = window._borderView;
   return [frame hitTest:[frame.superview ?: frame convertPoint:[window convertPointFromScreen:point] fromView:nil]];
-}
-NSView *SRMacViewAt(NSWindow *window, CGPoint p) {
-  return ViewUnder(window, SRMacOnScreen(p));
 }
 
 static void PointerIsAt(NSPoint point, BOOL down) {
   gPointer = point;
-  SRScriptPointer(CGPointMake(point.x, NSMaxY(NSScreen.screens.firstObject.frame) - point.y), down);
+  SRScriptPointer(SRMacTurned(point), down);
 }
 static CGSize gMoved;   // to where the pointer is now
 static void PostMouse(NSEventType type, BOOL down) {
@@ -223,7 +219,7 @@ static void Move(NSPoint point) {
     PostMouse(gPressed == NSEventTypeLeftMouseDown ? NSEventTypeLeftMouseDragged : NSEventTypeRightMouseDragged, YES);
     return;
   }
-  NSWindow *window = WindowUnder(point);
+  NSWindow *window = SRMacWindowAt(point);
   if (window != gInside) {
     Cross(gInside, NSEventTypeMouseExited);
     Cross(window, NSEventTypeMouseEntered);
@@ -235,7 +231,7 @@ static void Move(NSPoint point) {
   }
 }
 static void Hover(NSPoint point) {
-  NSWindow *window = WindowUnder(point);
+  NSWindow *window = SRMacWindowAt(point);
   gNothing = nil;
   gHovers = YES;
   if (window && !TrackingAreas(window)) {
@@ -265,14 +261,10 @@ static void Drag(NSPoint point) {
 BOOL SRMacIsPressed(void) {
   return gPressed != 0;
 }
-NSWindow *SRMacWindowUnderPointer(void) {
-  return WindowUnder(gPointer);
-}
 static BOOL Wheel(NSPoint point, int dx, int dy, int phase) {
-  NSWindow *window = WindowUnder(point);
-  CGPoint p = CGPointMake(point.x, NSMaxY(NSScreen.screens.firstObject.frame) - point.y);
+  NSWindow *window = SRMacWindowAt(point);
   CGEventRef event = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, dy, dx);
-  CGEventSetLocation(event, p);
+  CGEventSetLocation(event, SRMacTurned(point));
   CGEventSetFlags(event, (CGEventFlags)gHeld);
   CGEventSetIntegerValueField(event, 51, window.windowNumber);   // what AppKit takes it from
   CGEventSetWindowLocation(event, CGPointMake(point.x - window.frame.origin.x, NSMaxY(window.frame) - point.y));
@@ -313,7 +305,7 @@ static void PressMouse(NSWindow *window, NSPoint point, NSEventType down, NSUInt
   gUntaken = gUndragged = 0;
   gSent = 2;   // it and the release
   gRecognized = NO;
-  for (NSView *view = ViewUnder(window, point); view; view = view.superview) {
+  for (NSView *view = SRMacViewAt(window, point); view; view = view.superview) {
     for (NSGestureRecognizer *recognizer in view.gestureRecognizers) {
       gRecognized = gRecognized || IsOfTheApp(recognizer);
     }
@@ -499,10 +491,10 @@ static CGFloat Left(NSClipView *clip, NSString *edge, NSRect *end) {
   *end = [clip constrainBoundsRect:NSOffsetRect(clip.bounds, vertical ? 0 : far, vertical ? far : 0)];
   return vertical ? fabs(end->origin.y - clip.bounds.origin.y) : fabs(end->origin.x - clip.bounds.origin.x);
 }
-static NSDictionary *Scroll(CGPoint p, NSString *edge) {
+static NSDictionary *Scroll(NSPoint point, NSString *edge) {
   NSRect end;
   NSScrollView *scroll = nil;
-  for (NSView *view = SRMacViewAt(SRMacWindowAt(p), p); view; view = view.superview) {
+  for (NSView *view = SRMacViewAt(SRMacWindowAt(point), point); view; view = view.superview) {
     if ([view isKindOfClass:NSScrollView.class]) {
       scroll = scroll ?: (NSScrollView *)view;
       if (Left([(NSScrollView *)view contentView], edge, &end) >= 1) {
@@ -547,9 +539,7 @@ static NSArray<NSScrollView *> *ScrollableParts(void) {
 }
 // A rectangle in a view, in the coordinates that scripts use.
 static CGRect OnScreen(NSView *view, NSRect rect) {
-  NSRect r = [view.window convertRectToScreen:[view convertRect:rect toView:nil]];
-  CGPoint origin = SRMacBounds().origin;
-  return CGRectMake(NSMinX(r) - origin.x, NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(r) - origin.y, r.size.width, r.size.height);
+  return SRMacFromScreen([view.window convertRectToScreen:[view convertRect:rect toView:nil]], SRMacBounds().origin);
 }
 static NSArray *Scrollable(void) {
   NSMutableArray *points = [NSMutableArray array];
@@ -577,7 +567,7 @@ void SRMacInstallInput(JSValue *ui) {
   // press(x, y, button, clicks): the mouse goes down there; in a window that isn't key only once that is, as a click just brings it to the front
   ui[@"press"] = ^JSValue *(double x, double y, NSString *button, NSUInteger clicks) {
     NSPoint point = clicks > 1 ? gPointer : SRMacOnScreen(CGPointMake(x, y));   // where x, y is on the screen changes with the windows
-    NSWindow *window = NSEqualPoints(point, gAt) && gAimed ? gAimed : WindowUnder(point);
+    NSWindow *window = NSEqualPoints(point, gAt) && gAimed ? gAimed : SRMacWindowAt(point);
     if (!window) {
       return SRThrow([NSString stringWithFormat:@"there is no window at (%g, %g)", x, y]);
     }
@@ -616,7 +606,7 @@ void SRMacInstallInput(JSValue *ui) {
   };
   // scroll(x, y, edge): what is there goes on by a page towards the edge; how much is left after that, or nothing if it doesn't scroll
   ui[@"scroll"] = ^JSValue *(double x, double y, NSString *edge) {
-    return SRToJS(Scroll(CGPointMake(x, y), edge));
+    return SRToJS(Scroll(SRMacOnScreen(CGPointMake(x, y)), edge));
   };
   // scrollable(): the middle of each part of the key window that scrolls up or down, the largest first
   ui[@"scrollable"] = ^JSValue *(void) {
@@ -673,12 +663,9 @@ void SRMacInstallInput(JSValue *ui) {
 }
 
 // ---------------------------------------------------------------- of a UI test (xctest/target.m)
-static NSPoint FromTop(CGPoint p) {
-  return NSMakePoint(p.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y);
-}
 id SRMacTestElementAt(CGPoint p) {
-  NSPoint point = FromTop(p);
-  NSWindow *window = WindowUnder(point);
+  NSPoint point = SRMacTurned(p);
+  NSWindow *window = SRMacWindowAt(point);
   id found = NSAccessibilityUnignoredAncestor([window accessibilityHitTest:point]) ?: window;
   if ([found isKindOfClass:NSScrollView.class]) {   // AppKit finds no content of SwiftUI in it
     for (id child in [found accessibilityChildren].reverseObjectEnumerator) {
@@ -690,11 +677,11 @@ id SRMacTestElementAt(CGPoint p) {
   return found;
 }
 void SRMacTestMove(CGPoint p) {
-  Hover(FromTop(p));
+  Hover(SRMacTurned(p));
 }
 BOOL SRMacTestPress(CGPoint p, BOOL right, NSUInteger clicks) {
-  NSPoint point = FromTop(p);
-  NSWindow *window = WindowUnder(point);
+  NSPoint point = SRMacTurned(p);
+  NSWindow *window = SRMacWindowAt(point);
   if (window) {
     if (clicks == 1) {
       Move(point);
@@ -704,11 +691,11 @@ BOOL SRMacTestPress(CGPoint p, BOOL right, NSUInteger clicks) {
   return window != nil;
 }
 BOOL SRMacTestDrag(CGPoint p) {
-  Drag(FromTop(p));
+  Drag(SRMacTurned(p));
   return gPressed != 0;
 }
 BOOL SRMacTestScroll(CGPoint p, int dx, int dy, int phase) {
-  return Wheel(FromTop(p), dx, dy, phase);
+  return Wheel(SRMacTurned(p), dx, dy, phase);
 }
 NSString *SRMacTestRefused(void) {
   NSString *refused = gRefused;

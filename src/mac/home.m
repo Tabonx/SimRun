@@ -61,13 +61,9 @@ void SRMacWritePreferences(void) {
 static void WriteAtOnce(void) {
   SEL selector = sel_registerName("setDirty:");
   Class sources = NSClassFromString(@"CFPDSource");
-  void (*original)(id, SEL, BOOL) = (void *)SRMacMethod(sources, selector);
-  if (!original) {
-    SRMacEnd(@"its preferences can't be written on this version of macOS (no -[CFPDSource setDirty:])");
-  }
   gWrites = dispatch_queue_create("com.tabonx.skyroom.preferences", DISPATCH_QUEUE_SERIAL);
   atexit(SRMacWritePreferences);
-  SRReplace(sources, selector, ^(NSObject *source, BOOL dirty) {
+  SRForward(sources, selector, original, void (*)(id, SEL, BOOL), ^(NSObject *source, BOOL dirty) {
     original(source, selector, dirty);
     if (dirty) {
       dispatch_async(gWrites, ^{
@@ -81,6 +77,9 @@ static void WriteAtOnce(void) {
       });
     }
   });
+  if (!original) {
+    SRMacEnd(@"its preferences can't be written on this version of macOS (no -[CFPDSource setDirty:])");
+  }
 }
 
 void SRMacMoveHome(void) {

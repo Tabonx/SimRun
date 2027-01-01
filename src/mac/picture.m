@@ -10,9 +10,6 @@ extern CFArrayRef SLSHWCaptureWindowListInRect(int cid, const uint32_t *windows,
 extern CFTypeRef CGImageGetProperty(CGImageRef image, CFStringRef key);
 extern const CFStringRef kCGImagePropertyIOSurface;
 
-// What no window covers: a picture has no transparent parts, and neither black nor white would tell it from a window.
-static const CGFloat kBehind = 0.5;
-
 // `part` of it, in points from its upper left corner
 static NSDictionary *Opaque(CGImageRef image, double scale, CGRect part) {
   size_t width = lround(part.size.width * scale), height = lround(part.size.height * scale);
@@ -20,7 +17,7 @@ static NSDictionary *Opaque(CGImageRef image, double scale, CGRect part) {
   CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
   CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, height, 8, width * 4, srgb, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
   CGRect all = CGRectMake(0, 0, width, height);
-  CGContextSetRGBFillColor(context, kBehind, kBehind, kBehind, 1);
+  CGContextSetRGBFillColor(context, SR_BEHIND, SR_BEHIND, SR_BEHIND, 1);
   CGContextFillRect(context, all);
   if (image) {
     CGContextDrawImage(context, CGRectMake(-part.origin.x * scale, height + part.origin.y * scale - CGImageGetHeight(image), CGImageGetWidth(image), CGImageGetHeight(image)), image);   // it is in the colors of the display

@@ -175,8 +175,7 @@ void SRMacHide(void) {
   // AppKit looks for the app's windows in the spaces of the displays, as when it closes them all
   Class windows = NSClassFromString(@"NSCGSWindow"), spaces = NSClassFromString(@"NSCGSSpace");
   SEL find = sel_registerName("windowsWithOptions:onSpacesMatching:forConnectionID:");
-  NSArray *(*seen)(id, SEL, unsigned, unsigned, int) = (void *)SRMacMethod(object_getClass(windows), find);
-  SRReplace(object_getClass(windows), find, ^NSArray *(id c, unsigned options, unsigned matching, int cid) {
+  SRForward(object_getClass(windows), find, seen, NSArray *(*)(id, SEL, unsigned, unsigned, int), ^NSArray *(id c, unsigned options, unsigned matching, int cid) {
     return cid && gSpace ? [windows windowsWithOptions:options onSpaces:@[ [spaces spaceWithSpaceID:gSpace] ] forConnectionID:cid] : seen(c, find, options, matching, cid);
   });
 }

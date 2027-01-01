@@ -55,10 +55,6 @@ static __weak NSWindow *gModal;   // as the drag began
 static BOOL gAsked;               // an alert or a menu that the drop has opened, and a script went on to answer it
 
 // ---------------------------------------------------------------- what AppKit asks CoreDrag
-static CGPoint Pointer(void) {
-  NSPoint p = NSEvent.mouseLocation;
-  return CGPointMake(p.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y);
-}
 static OSStatus MouseLocation(void *drag, CGPoint *mouse, CGPoint *pinned) {
   OSStatus status = CoreDragGetMouseLocation(drag, mouse, pinned);
   if (drag == gDrag && mouse) {
@@ -126,8 +122,8 @@ BOOL SRMacDragIsWaiting(void) {
   return gQueued && !asks;
 }
 void SRMacDragOver(void) {
-  uint32_t number = (uint32_t)SRMacWindowUnderPointer().windowNumber;
-  CGPoint place = Pointer();
+  uint32_t number = (uint32_t)SRMacWindowAt(NSEvent.mouseLocation).windowNumber;
+  CGPoint place = SRMacTurned(NSEvent.mouseLocation);
   Later(^{
     gPlace = place;
     CGEventRef move = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseDragged, place, kCGMouseButtonLeft);
@@ -173,7 +169,7 @@ static OSStatus Start(void) {
 static OSStatus StartAsync(void *drag, uint64_t modifiers, uint64_t options, End end, void *context) {
   if (SRMacIsPressed() && !gDrag && gTrack && gComplete && gReceive && gInput) {
     gDrag = drag;
-    gPlace = Pointer();
+    gPlace = SRMacTurned(NSEvent.mouseLocation);
     gEnd = end;
     gContext = context;
     gHasButton = YES;

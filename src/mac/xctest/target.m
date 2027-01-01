@@ -5,7 +5,6 @@
 #import "../mac.h"
 #include <dlfcn.h>
 #include <fcntl.h>
-#import <objc/runtime.h>
 
 extern AXUIElementRef NSAccessibilityCreateAXUIElementRef(id element);
 
@@ -25,24 +24,12 @@ void SRSystem(NSString *name, NSDictionary *args, SRReply reply) {
 }
 
 // mac.dylib's (mac.h)
-#define SR_MAC(function) static __typeof__(SRMac##function) *function
-SR_MAC(TestElementAt);
-SR_MAC(TestMove);
-SR_MAC(TestPress);
-SR_MAC(TestDrag);
-SR_MAC(TestScroll);
-SR_MAC(TestRefused);
-SR_MAC(TestPicture);
-SR_MAC(TestRelease);
-SR_MAC(TestHold);
-SR_MAC(TestKey);
-SR_MAC(TestInsert);
-SR_MAC(TestWhenTaken);
-SR_MAC(OpenMenu);
-SR_MAC(LookInto);
-SR_MAC(LookAway);
-SR_MAC(Choose);
-#define SR_FIND(function) function = dlsym(RTLD_DEFAULT, "SRMac" #function)
+#define SR_MACS(each) \
+  each(TestElementAt) each(TestMove) each(TestPress) each(TestDrag) each(TestScroll) each(TestRefused) each(TestPicture) each(TestRelease) \
+  each(TestHold) each(TestKey) each(TestInsert) each(TestWhenTaken) each(OpenMenu) each(LookInto) each(LookAway) each(Choose)
+#define SR_MAC(function) static __typeof__(SRMac##function) *function;
+#define SR_FIND(function) function = dlsym(RTLD_DEFAULT, "SRMac" #function);
+SR_MACS(SR_MAC)
 
 // ---------------------------------------------------------------- menus
 // The app's menu bar has no place on any display, so its items get one where the bar would be. A menu of it opens only for the test, and so
@@ -136,16 +123,13 @@ static void Open(NSMenu *menu) {   // nil: only closes those that are
   }
 }
 static void PlaceMenus(void) {
-  Method frame = class_getInstanceMethod(NSMenuItem.class, @selector(accessibilityFrame)), selected = class_getInstanceMethod(NSMenuItem.class, @selector(isAccessibilitySelected));
-  gFrame = (void *)method_getImplementation(frame);
-  BOOL (*isSelected)(id, SEL) = (void *)method_getImplementation(selected);
-  class_replaceMethod(NSMenuItem.class, @selector(accessibilityFrame), imp_implementationWithBlock(^NSRect(NSMenuItem *item) {
+  SRInstall(NSMenuItem.class, @selector(accessibilityFrame), SRSave(gFrame), ^NSRect(NSMenuItem *item) {
     CGRect place = PlaceOf(item);
     return CGRectIsNull(place) ? gFrame(item, @selector(accessibilityFrame)) : Turned(place);
-  }), method_getTypeEncoding(frame));
-  class_replaceMethod(NSMenuItem.class, @selector(isAccessibilitySelected), imp_implementationWithBlock(^BOOL(NSMenuItem *item) {
+  });
+  SRForward(NSMenuItem.class, @selector(isAccessibilitySelected), isSelected, BOOL (*)(id, SEL), ^BOOL(NSMenuItem *item) {
     return (item.submenu && IsOpen(item.submenu)) || isSelected(item, @selector(isAccessibilitySelected));
-  }), method_getTypeEncoding(selected));
+  });
 }
 
 // A web page is another process's, which answers nobody that macOS hasn't allowed to control the Mac. For one element that XCTest gets no
@@ -153,20 +137,17 @@ static void PlaceMenus(void) {
 static void LeaveOutWebPages(void) {
   Class view = NSClassFromString(@"WKWebView");
   SEL attribute = @selector(accessibilityAttributeValue:);
-  Method method = class_getInstanceMethod(view, attribute);
-  if (!method) {
+  if (!view) {
     return;
   }
-  id (*value)(id, SEL, NSString *) = (void *)method_getImplementation(method);
-  class_replaceMethod(view, attribute, imp_implementationWithBlock(^id(id web, NSString *name) {
+  SRForward(view, attribute, value, id (*)(id, SEL, NSString *), ^id(id web, NSString *name) {
     BOOL children = [@[ NSAccessibilityChildrenAttribute, NSAccessibilityVisibleChildrenAttribute, @"AXChildrenInNavigationOrder" ] containsObject:name];
     return children ? @[] : [name isEqual:NSAccessibilityValueAttribute] ? @"a web page, which isn't read in macOS apps so far" : value(web, attribute, name);
-  }), method_getTypeEncoding(method));
+  });
   for (NSString *name in @[ @"accessibilityHitTest:", @"accessibilityFocusedUIElement" ]) {
-    Method itself = class_getInstanceMethod(view, NSSelectorFromString(name));
-    class_replaceMethod(view, NSSelectorFromString(name), imp_implementationWithBlock(^id(id web) {
+    SRReplace(view, NSSelectorFromString(name), ^id(id web) {
       return web;
-    }), method_getTypeEncoding(itself));
+    });
   }
 }
 
@@ -371,22 +352,7 @@ static void Start(int fd, NSString *support) {
     LOG("%s", dlerror());
     return;
   }
-  SR_FIND(TestElementAt);
-  SR_FIND(TestMove);
-  SR_FIND(TestPress);
-  SR_FIND(TestDrag);
-  SR_FIND(TestScroll);
-  SR_FIND(TestRefused);
-  SR_FIND(TestPicture);
-  SR_FIND(TestRelease);
-  SR_FIND(TestHold);
-  SR_FIND(TestKey);
-  SR_FIND(TestInsert);
-  SR_FIND(TestWhenTaken);
-  SR_FIND(OpenMenu);
-  SR_FIND(LookInto);
-  SR_FIND(LookAway);
-  SR_FIND(Choose);
+  SR_MACS(SR_FIND)
   PlaceMenus();
   LeaveOutWebPages();
   id local = [[NSClassFromString(@"XCTAccessibilityFramework") alloc] initForLocalAccess];

@@ -14,8 +14,6 @@
 - (mach_port_t)copyAppPort;                           // a send right to ask a macOS app, 0 before it has launched
 @end
 
-static const CGFloat SRBehind = 0.5;   // gray: what no window of a macOS app covers in its pictures
-
 // What the window server has composed of the windows of a macOS app right now, nil if none is open, and where that is on the display, in
 // pixels. Scale 0: a window is open, but there is no picture. NO: the app doesn't answer. Not on the main thread.
 BOOL SRCopyWindows(mach_port_t app, IOSurface *__strong *windows, CGRect *where, double *scale);

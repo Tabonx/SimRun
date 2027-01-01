@@ -61,15 +61,12 @@ static id gFocused;
 NSDictionary *SRMacBox(CGRect r) {
   return @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
 }
-static CGRect FromScreen(NSRect r) {   // from the lower left corner of the first screen
-  return CGRectMake(r.origin.x - gOrigin.x, NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(r) - gOrigin.y, r.size.width, r.size.height);
-}
 CGRect SRMacFrame(id e) {
   NSValue *at = Get(e, NSAccessibilityPositionAttribute), *size = Get(e, NSAccessibilitySizeAttribute);
   if (![at isKindOfClass:NSValue.class] || ![size isKindOfClass:NSValue.class]) {
     return CGRectNull;
   }
-  return FromScreen((NSRect){ at.pointValue, size.sizeValue });
+  return SRMacFromScreen((NSRect){ at.pointValue, size.sizeValue }, gOrigin);
 }
 
 // AppKit makes some elements anew each time it is asked, a row of a table for one, and lets go of them at once. They are kept until the next
@@ -450,7 +447,7 @@ static void CollectPage(NSView *web, NSArray *groups, CGRect clip, NSUInteger de
   clip = CGRectIntersection(clip, SRMacFrame(web));
   for (SRWebElement *e in page.elements) {
     gRow = @{ @"ref": SRMacWebNode(e) };
-    NSMutableDictionary *record = Record(e, [groups arrayByAddingObject:group], CGRectIntersection(clip, FromScreen(SRMacWebSeen(e))), depth);
+    NSMutableDictionary *record = Record(e, [groups arrayByAddingObject:group], CGRectIntersection(clip, SRMacFromScreen(SRMacWebSeen(e), gOrigin)), depth);
     [record addEntriesFromDictionary:SRMacWebSays(e)];
     Found(record, e, nil, gFound);
     [out addObject:record];
@@ -678,26 +675,27 @@ static BOOL IsHosting(NSView *view) {   // what SwiftUI draws into
 
 // What takes a click at p instead of e; nil: nothing does.
 static NSString *CoverAt(CGPoint p, id e) {
-  NSWindow *window = WindowOf(e), *front = SRMacWindowAt(p);
+  NSPoint point = SRMacOnScreen(p);
+  NSWindow *window = WindowOf(e), *front = SRMacWindowAt(point);
   if (front != window) {
     return [NSString stringWithFormat:@"the window \"%@\"", front.title ?: @""];
   }
-  NSView *hit = SRMacViewAt(window, p), *own = ViewOf(e);
+  NSView *hit = SRMacViewAt(window, point), *own = ViewOf(e);
   if (![hit isDescendantOf:own] && ![own isDescendantOf:hit]) {
     return [NSString stringWithFormat:@"a %@", hit.className];
   }
-  if (hit != own && IsHosting(hit) && [own isDescendantOf:hit] && [own hitTest:[own.superview convertPoint:[window convertPointFromScreen:SRMacOnScreen(p)] fromView:nil]]) {
+  if (hit != own && IsHosting(hit) && [own isDescendantOf:hit] && [own hitTest:[own.superview convertPoint:[window convertPointFromScreen:point] fromView:nil]]) {
     return @"what is drawn over it";
   }
   if (own != e && [own isKindOfClass:NSClassFromString(@"WKWebView")]) {   // what lies over it on the page the page tells (webpage.js)
-    return SRMacWebScrollsAt(own, SRMacOnScreen(p)) ? @"the page's scroller" : nil;
+    return SRMacWebScrollsAt(own, point) ? @"the page's scroller" : nil;
   }
   static NSSet *acting;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     acting = [NSSet setWithArray:@[ @"button", @"link", @"textbox", @"searchbox", @"checkbox", @"switch", @"radio", @"tab", @"combobox", @"slider", @"spinbutton", @"disclosure" ]];
   });
-  id drawn = NSAccessibilityUnignoredAncestor([window accessibilityHitTest:SRMacOnScreen(p)]);
+  id drawn = NSAccessibilityUnignoredAncestor([window accessibilityHitTest:point]);
   if (!drawn || IsIn(drawn, e) || IsIn(e, drawn)) {
     return nil;
   }
@@ -750,6 +748,12 @@ static BOOL ScrollIntoView(id e) {
   return scrolled;
 }
 
+// Not at once: what it does may hold up the script, as an alert does.
+static void Later(dispatch_block_t act) {
+  SRMacNothingCame(nil);
+  CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, act);
+}
+
 // Whether e has the action. Its methods are newer than its names, which AppKit's own cells still have.
 static BOOL Do(id e, NSString *action, SEL method) {
   BOOL modern = [e respondsToSelector:method] && [e respondsToSelector:@selector(isAccessibilitySelectorAllowed:)] && [e isAccessibilitySelectorAllowed:method];
@@ -757,8 +761,7 @@ static BOOL Do(id e, NSString *action, SEL method) {
   if (!modern && !named) {
     return NO;
   }
-  SRMacNothingCame(nil);
-  CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{   // it may hold up the script
+  Later(^{
     if (named) {
       [e accessibilityPerformAction:action];
     } else {
@@ -894,8 +897,7 @@ void SRMacInstallAX(JSValue *ax) {
     if (!(window.styleMask & NSWindowStyleMaskClosable)) {
       return NO;
     }
-    SRMacNothingCame(nil);
-    CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{   // the app may ask in an alert, which holds up the script
+    Later(^{   // the app may ask whether to save
       [window performClose:nil];
     });
     return YES;
@@ -946,8 +948,7 @@ void SRMacInstallAX(JSValue *ax) {
   // act(ref, name): the one of that name
   ax[@"act"] = ^(NSString *ref, NSString *name) {
     NSAccessibilityCustomAction *action = [ActionsOf(SRElementFor(ref)) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"name == %@", name]].firstObject;
-    SRMacNothingCame(nil);
-    CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{   // it may hold up the script
+    Later(^{
       if (action.handler) {
         action.handler();
       } else {

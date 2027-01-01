@@ -247,14 +247,6 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
   }
   return _looked;
 }
-- (SRThings *)groupOf:(SRThing *)thing {
-  for (SRThings *g in self.groups) {
-    if ([g.things containsObject:thing]) {
-      return g;
-    }
-  }
-  return nil;
-}
 - (void)changed {
   if (self.onChange) {
     self.onChange();
@@ -583,7 +575,7 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
 }
 
 - (void)open:(SRThing *)t {
-  if (!t.canOpen || ![self groupOf:t]) {
+  if (!t.canOpen) {
     return;
   }
   t.problem = nil;
@@ -634,8 +626,8 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
 }
 
 - (void)stop:(SRThing *)t ifUnused:(BOOL)unused completion:(void (^)(BOOL))completion {
-  SRThings *group = [self groupOf:t];
-  if (!group || !t.canQuit || t.stopSince) {
+  SRThings *group = t.group;
+  if (!t.canQuit || t.stopSince) {
     if (completion) {
       completion(NO);
     }
@@ -723,7 +715,7 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
   });
 }
 - (void)force:(SRThing *)t {
-  if (t.overdue && [self groupOf:t]) {
+  if (t.overdue) {
     [self kill:t.pid started:t.started];
   }
 }

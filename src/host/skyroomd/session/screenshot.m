@@ -208,7 +208,7 @@ static NSData *preview_of(IOSurface *windows, double height) {
   });
   double scale = MIN(height / windows.height, 1);
   CGRect all = CGRectMake(0, 0, MAX(round(windows.width * scale), 1), MAX(round(windows.height * scale), 1));
-  CIImage *behind = [CIImage imageWithColor:[CIColor colorWithRed:SRBehind green:SRBehind blue:SRBehind]];
+  CIImage *behind = [CIImage imageWithColor:[CIColor colorWithRed:SR_BEHIND green:SR_BEHIND blue:SR_BEHIND]];
   CIImage *image = [[CIImage imageWithIOSurface:(__bridge IOSurfaceRef)windows] imageByApplyingTransform:CGAffineTransformMakeScale(scale, scale) highQualityDownsample:YES];
   NSData *jpeg = [context JPEGRepresentationOfImage:[[image imageByCompositingOverImage:behind] imageByCroppingToRect:all] colorSpace:srgb options:@{}];
   CGColorSpaceRelease(srgb);

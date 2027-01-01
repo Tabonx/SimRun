@@ -381,7 +381,7 @@ static CGRect Displays(CGRect windows, double scale) {
   size_t width = ((size_t)_canvas.size.width + 1) & ~(size_t)1, height = ((size_t)_canvas.size.height + 1) & ~(size_t)1;   // even, for the encoder's 4:2:0
   CVPixelBufferRef frame = NULL;
   CVPixelBufferCreate(NULL, width, height, kCVPixelFormatType_32BGRA, (__bridge CFDictionaryRef)@{ (id)kCVPixelBufferIOSurfacePropertiesKey: @{} }, &frame);
-  CIImage *all = [CIImage imageWithColor:[CIColor colorWithRed:SRBehind green:SRBehind blue:SRBehind]];
+  CIImage *all = [CIImage imageWithColor:[CIColor colorWithRed:SR_BEHIND green:SR_BEHIND blue:SR_BEHIND]];
   if (image) {
     CGAffineTransform move = CGAffineTransformMakeTranslation(where.origin.x - _canvas.origin.x, height - (where.origin.y - _canvas.origin.y) - where.size.height);
     all = [[image imageByApplyingTransform:move] imageByCompositingOverImage:all];

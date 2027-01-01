@@ -6,9 +6,8 @@
 //   await expect.poll(() => app.getByRole("row").count()).toBeGreaterThan(3)
 // A failed assertion throws, so `skyroom eval` exits 1.
 
-const { poll, defaults, textOf, Locator } = internal;
+const { poll, defaults, textOf, Locator, normalize } = internal;
 
-const normalize = s => String(s).replace(/\s+/g, ' ').trim();
 const textMatches = (actual, expected, substring) => {
   if (expected instanceof RegExp) {
     return new RegExp(expected).test(normalize(actual));

@@ -48,8 +48,6 @@ long SRNothing(void);
 // Ends the app: `why` is its last word, for who ran it (protocol.h, SR_LAST_WORDS).
 void SRMacEnd(NSString *why) __attribute__((noreturn));
 
-IMP SRMacMethod(Class class, SEL selector);   // what answers the message now; NULL: nothing does
-
 void SRMacHide(void);
 // The numbers of the windows that would be seen, front to back, the rectangle around them on the screen, from its upper left corner, and that
 // around those that reach onto a display. Any thread.
@@ -90,7 +88,6 @@ void SRMacNothingTook(NSEvent *key);
 void SRMacRefused(NSString *why);          // as well, for what an app doesn't get here
 void SRMacRefuseDrag(NSString *why);       // the same, unless the input is only a click, which drops nothing anywhere
 BOOL SRMacIsPressed(void);                 // a script's mouse button
-NSWindow *SRMacWindowUnderPointer(void);   // a script's
 // Drag and drop: as long as it has the button, moves and the release go to it and not to the app.
 BOOL SRMacDragHasButton(void);
 void SRMacDragOver(void);                  // the pointer has moved
@@ -101,13 +98,17 @@ void SRMacReleaseInput(void);
 void SRMacEndEvent(void);                  // an empty one: only after an event does an undo group close, and a stopped modal loop end
 void SRMacPressReturn(void);
 NSString *SRMacShortcut(NSString *character, NSEventModifierFlags flags);
-// What a click at a point of a script's gets to.
-NSWindow *SRMacWindowAt(CGPoint p);
-void SRMacAimAt(NSWindow *window, CGPoint p);   // the next one gets to this window, as if it were in front
-NSView *SRMacViewAt(NSWindow *window, CGPoint p);
+// What a click gets to at a point on the screen.
+NSWindow *SRMacWindowAt(NSPoint onScreen);
+NSView *SRMacViewAt(NSWindow *window, NSPoint onScreen);
+void SRMacAimAt(NSWindow *window, CGPoint p);   // the next one at a point of a script's gets to this window, as if it were in front
 BOOL SRMacRaise(NSWindow *window);         // to the front and key, as a click on it does; NO if it is
 BOOL SRMacIsKey(NSWindow *window);         // or what belongs to it is
-NSPoint SRMacOnScreen(CGPoint p);
+// AppKit has places on the screen from the lower left corner of the first display, the window server from its upper left one, and a script
+// from that of SRMacBounds().
+CGPoint SRMacTurned(CGPoint p);                       // from one of the first two to the other
+NSPoint SRMacOnScreen(CGPoint p);                     // from a script's to AppKit's
+CGRect SRMacFromScreen(NSRect r, CGPoint origin);     // and back; `origin` is that of SRMacBounds(), which takes a while to ask for
 void SRMacInstallAX(JSValue *ax);
 void SRMacWake(void);                      // before the app has a window
 NSDictionary *SRMacBox(CGRect r);          // as a script has it

@@ -58,10 +58,6 @@ static void Connect(void) {
   }
 }
 
-IMP SRMacMethod(Class class, SEL selector) {
-  return method_getImplementation(class_getInstanceMethod(class, selector));
-}
-
 __attribute__((constructor)) static void Start(void) {
   @autoreleasepool {
     setvbuf(stdout, NULL, _IOLBF, 0);

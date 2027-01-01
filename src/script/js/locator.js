@@ -176,8 +176,8 @@ class Locator {
     if (!way) {
       throw new TypeError(`swipe: the direction is "up", "down", "left" or "right", not ${show(direction)}`);
     }
-    const { visibleFrame: f } = await this._one('swipe', { timeout, enabled: false, reach: true });
-    const x = f.x + f.width / 2, y = f.y + f.height / 2, dx = way[0] * f.width / 4, dy = way[1] * f.height / 4;
+    const e = await this._one('swipe', { timeout, enabled: false, reach: true });
+    const [x, y] = pointIn(e), dx = way[0] * e.visibleFrame.width / 4, dy = way[1] * e.visibleFrame.height / 4;
     await internal.swipe(x - dx, y - dy, x + dx, y + dy, duration);
     await waitForIdle();
   }
@@ -212,8 +212,8 @@ class Locator {
   }
   // scrollToEnd({ edge }): what the element is in, a carousel for one, to its end
   async scrollToEnd({ edge, ...opts } = {}) {
-    const { visibleFrame: f, tapPoint } = await this._one('scrollToEnd', { ...opts, enabled: false }), p = opts.reach && tapPoint;
-    return internal.scrollToEnd(p?.x ?? f.x + f.width / 2, p?.y ?? f.y + f.height / 2, { edge, timeout: opts.timeout });
+    const e = await this._one('scrollToEnd', { ...opts, enabled: false });
+    return internal.scrollToEnd(...opts.reach && e.tapPoint ? tapPoint(e) : pointIn(e), { edge, timeout: opts.timeout });
   }
   // screenshot({ path, scale }): the part of it that is in sight, which is all of it if it fits
   async screenshot({ path, scale, timeout, ...rest } = {}) {
@@ -446,7 +446,7 @@ class Locator {
     return `${what}: ${list || (native.ax.nothing?.() ?? 'nothing')}${n < sorted.length ? ` and ${sorted.length - n} more, see ${look}` : ''}`;
   }
 }
-Object.assign(internal, { Locator, lines });
+Object.assign(internal, { Locator, lines, normalize });
 internal.tap = e => internal.tapAt(...tapPoint(e));
 internal.pressPoint = (action, e, at) => pointIn(e, at);
 

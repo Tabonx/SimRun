@@ -19,7 +19,7 @@ internal.tapAt = async (x, y, hold = 50, { button = 'left', modifiers = [], clic
   try {
     for (let click = 1; click <= clickCount; click++) {
       native.ui.press(x, y, button, click);
-      await new Promise(resolve => native.ui.afterKeys(resolve));   // a menu closes again if the app is slow and learns of both at once
+      await internal.keysHandled();   // a menu closes again if the app is slow and learns of both at once
       await internal.sleep(hold);
       native.ui.release();
     }
@@ -29,7 +29,7 @@ internal.tapAt = async (x, y, hold = 50, { button = 'left', modifiers = [], clic
 };
 
 const taken = async what => {
-  await new Promise(resolve => native.ui.afterKeys(resolve));
+  await internal.keysHandled();
   const why = native.ui.nothing();
   if (why) {
     throw new Error(`${what}: ${why}`);
@@ -50,14 +50,14 @@ internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 50) => {
   begin('drag');
   native.ui.press(x0, y0, 'left', 1);
   try {
-    await new Promise(resolve => native.ui.afterKeys(resolve));
+    await internal.keysHandled();
     await internal.sleep(hold);
     const steps = Math.max(2, Math.round(duration / 16));
     for (let i = 1; i <= steps; i++) {
       native.ui.drag((x1 - x0) * i / steps, (y1 - y0) * i / steps);
       await internal.sleep(duration / steps);
     }
-    await new Promise(resolve => native.ui.afterKeys(resolve));
+    await internal.keysHandled();
   } finally {
     native.ui.release();
   }
@@ -136,7 +136,7 @@ internal.tap = async (e, opts) => {
     throw new Error(`tap: the halves of ${internal.describe(e)} count up and down: fill("3") sets it`);
   }
   await internal.tapAt(e.tapPoint.x, e.tapPoint.y, undefined, opts);
-  await new Promise(resolve => native.ui.afterKeys(resolve));
+  await internal.keysHandled();
   if (native.ui.missed()) {
     const why = `nothing in the app takes the click on ${internal.describe(e)}`;
     if (acting.includes(e.role) || button === 'right') {

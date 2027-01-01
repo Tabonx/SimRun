@@ -20,7 +20,6 @@ static void SignOutOfCloudKit(void) {
   Class container = NSClassFromString(@"CKContainerImplementation"), connection = NSClassFromString(@"CKXPCConnection"), operation = NSClassFromString(@"CKOperation");
   SEL account = sel_registerName("accountInfoWithCompletionHandler:"), failed = sel_registerName("_handleRemoteProxyFailureWithError:");
   SEL connect = sel_registerName("getContainerScopedDaemonProxyCreatorForContainerSetupInfo:exportedProxy:synchronous:completionHandler:");
-  void (*original)(id, SEL, NSError *) = (void *)SRMacMethod(operation, failed);
   if (!SRMethod(builder, @selector(build), "@@:") || !SRMethod(container, account, "v@:@") || !SRMethod(connection, connect, "v@:@@B@") || !SRMethod(operation, failed, "v@:@") ||
       !SRMethod(object_getClass(error), @selector(errorForAccountStatus:), "@@:q")) {
     fprintf(stderr, "skyroom: CloudKit of this version of macOS isn't known, so the app hears that iCloud is unavailable, not that nobody is signed in\n");
@@ -38,7 +37,7 @@ static void SignOutOfCloudKit(void) {
     done(nil, [error errorForAccountStatus:kNoAccount]);
   });
   // the public database needs no account, only cloudd
-  SRReplace(operation, failed, ^(NSObject *own, NSError *why) {
+  SRForward(operation, failed, original, void (*)(id, SEL, NSError *), ^(NSObject *own, NSError *why) {
     BOOL public = [own respondsToSelector:@selector(database)] && [[own database] databaseScope] == kPublicDatabase;
     original(own, failed, public ? [NSError errorWithDomain:@"CKErrorDomain" code:kServiceUnavailable userInfo:nil] : why);
   });

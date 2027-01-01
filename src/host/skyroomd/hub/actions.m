@@ -1,4 +1,5 @@
 #import "actions.h"
+#import "interface/shared.h"
 #import "running/running.h"
 
 @interface SRRunList : NSView
@@ -8,6 +9,13 @@
   return YES;
 }
 @end
+static NSScrollView *Scrolling(NSView *list, CGFloat most) {
+  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, NSWidth(list.frame) + 20, MIN(most, NSHeight(list.frame)))];
+  scroll.drawsBackground = NO;
+  scroll.hasVerticalScroller = YES;
+  scroll.documentView = list;
+  return scroll;
+}
 
 @implementation SRRunActions {
   NSWindow *_window;
@@ -27,26 +35,19 @@
   if (!_window.visible || _window.attachedSheet) {
     return;
   }
-  NSAlert *alert = [NSAlert new];
-  alert.messageText = question;
-  alert.informativeText = text;
+  NSAlert *alert = SRAlert(question, text);
   if (lines.count) {
     NSTextField *names = [NSTextField wrappingLabelWithString:[lines componentsJoinedByString:@"\n"]];
     CGFloat height = ceil([names.cell cellSizeForBounds:NSMakeRect(0, 0, 436, CGFLOAT_MAX)].height);
     names.frame = NSMakeRect(4, 0, 440, height);
     SRRunList *list = [[SRRunList alloc] initWithFrame:NSMakeRect(0, 0, 444, height)];
     [list addSubview:names];
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 464, MIN(220, height))];
-    scroll.drawsBackground = NO;
-    scroll.hasVerticalScroller = YES;
-    scroll.documentView = list;
-    alert.accessoryView = scroll;
+    alert.accessoryView = Scrolling(list, 220);
   }
   if (button) {
     [alert addButtonWithTitle:button].hasDestructiveAction = YES;
     [alert addButtonWithTitle:@"Cancel"];
   }
-  alert.window.preventsApplicationTerminationWhenModal = NO;
   [alert beginSheetModalForWindow:_window
                 completionHandler:^(NSModalResponse response) {
                   if (block && response == NSAlertFirstButtonReturn) {
@@ -152,9 +153,7 @@
   }
   _reviewing = SRSortedRuns(runs);
   _checked = [NSMutableIndexSet indexSet];
-  _review = [NSAlert new];
-  _review.messageText = @"Review Unused";
-  _review.informativeText = @"No one is watching these runs and nobody has used them for 15 minutes. Simulator use is estimated.";
+  _review = SRAlert(@"Review Unused", @"No one is watching these runs and nobody has used them for 15 minutes. Simulator use is estimated.");
   SRRunList *list = [SRRunList new];
   CGFloat y = 0;
   for (NSUInteger n = 0; n < _reviewing.count; n++) {
@@ -184,15 +183,10 @@
     y = NSMaxY(label.frame) + 10;
   }
   list.frame = NSMakeRect(0, 0, 448, y);
-  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 468, MIN(y, 260))];
-  scroll.hasVerticalScroller = YES;
-  scroll.drawsBackground = NO;
-  scroll.documentView = list;
-  _review.accessoryView = scroll;
+  _review.accessoryView = Scrolling(list, 260);
   [_review addButtonWithTitle:@"Quit"];
   [_review addButtonWithTitle:@"Cancel"];
   [self check:nil];
-  _review.window.preventsApplicationTerminationWhenModal = NO;
   [_review beginSheetModalForWindow:_window
                   completionHandler:^(NSModalResponse response) {
                     if (response == NSAlertFirstButtonReturn) {
