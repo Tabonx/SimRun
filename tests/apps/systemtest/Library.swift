@@ -1,5 +1,6 @@
 // The photo library and the contacts, for `skyroom addmedia` and `skyroom privacy`, and the types of files.
 import Contacts
+import MobileCoreServices
 import Photos
 import SwiftUI
 import UniformTypeIdentifiers
@@ -58,8 +59,30 @@ enum Library {
     try? Data().write(to: file)
     let read = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType
     event("types: \(jpg?.identifier ?? "-") \(jpg?.preferredMIMEType ?? "-") image \(jpg?.conforms(to: .image) ?? false) audio \(jpg?.conforms(to: .audio) ?? false)")
+    let other = URL.temporaryDirectory.appending(path: "a.nothing-has-this")
+    try? Data().write(to: other)
+    event("types: \((try? other.resourceValues(forKeys: [.contentTypeKey]))?.contentType == UTType(filenameExtension: "nothing-has-this"))")
     event("types: \(read?.identifier ?? "-") \(UTType(mimeType: "text/html")?.identifier ?? "-") \(UTType.mpeg4Movie.isSubtype(of: .audiovisualContent))")
-    event("types: \(own?.identifier ?? "-") \(UTType(filenameExtension: "nothing-has-this")?.identifier ?? "-")")
+    let unknown = UTType(filenameExtension: "nothing-has-this")
+    event("types: \(own?.identifier ?? "-") \(unknown?.identifier ?? "-") \(unknown?.isDynamic ?? false) \(unknown?.conforms(to: .data) ?? false)")
+    let again = unknown.flatMap { UTType($0.identifier) }
+    event("types: \(again?.preferredFilenameExtension ?? "-") \(UTType(filenameExtension: "not.one")?.identifier ?? "-")")
+    event("types: \(UTType(filenameExtension: "cr2")?.identifier ?? "-") \(NSItemProvider(object: UIImage()).canLoadObject(ofClass: UIImage.self))")
+    oldTypes()
+  }
+
+  // What apps and frameworks asked before there was UTType.
+  @available(iOS, deprecated: 15)
+  static func oldTypes() {
+    func identifier(_ tag: String, _ supertype: CFString? = nil) -> CFString? {
+      UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, tag as CFString, supertype)?.takeRetainedValue()
+    }
+    let jpg = identifier("jpg") ?? "-" as CFString
+    let unknown = identifier("not.one") ?? "-" as CFString
+    let mime = UTTypeCopyPreferredTagWithClass(jpg, kUTTagClassMIMEType)?.takeRetainedValue()
+    event("old types: \(jpg) \(mime ?? "-" as CFString) image \(UTTypeConformsTo(jpg, kUTTypeImage)) audio \(UTTypeConformsTo(jpg, kUTTypeAudio))")
+    event("old types: \(unknown) \(UTTypeCopyPreferredTagWithClass(unknown, kUTTagClassFilenameExtension)?.takeRetainedValue() ?? "-" as CFString)")
+    event("old types: \(identifier("jpg", kUTTypeText) ?? "-" as CFString)")
   }
 }
 

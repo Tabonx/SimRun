@@ -155,8 +155,9 @@ out deletes them from the profile. The change reasons are those of the runtime's
 
 - `Library/SkyRoom/Apps/<bundle id>` has the app's path, its data container and its vendor's identifier. `identifierForVendor` is
   the same for bundle identifiers that differ in the last component only.
-- `UTType` gets the declarations of the runtime's MobileCoreTypes.bundle and the app's Info.plist (`common/types.m`). A file's
-  type is told by its extension.
+- `UTType` and the functions before it, such as `UTTypeCreatePreferredIdentifierForTag`, get the declarations of the runtime's
+  MobileCoreTypes.bundle and CoreTypes.bundle and of the app's Info.plist (`common/types.m`). An extension that nobody declares gives the same dynamic
+  identifier as in the Simulator. A file's type is told by its extension.
 - An app can switch to its alternate icons, as [springboard.md](springboard.md#the-apps-icon) says. SkyRoom's own list keeps the
   primary one.
 

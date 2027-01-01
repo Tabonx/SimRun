@@ -77,7 +77,7 @@ static NSArray<NSString *> *Modes(void) {
   if ([mode isEqual:@"import"]) {
     p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypeItem ] asCopy:YES];
   } else if ([mode isEqual:@"open"]) {
-    p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypePlainText, UTTypeImage, UTTypePDF ]];
+    p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypePlainText, UTTypeImage, UTTypePDF, UTTypeMPEG4Audio, [UTType typeWithFilenameExtension:@"foozz"] ]];
   } else if ([mode isEqual:@"multiple"]) {
     p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypeItem ]];
     p.allowsMultipleSelection = YES;

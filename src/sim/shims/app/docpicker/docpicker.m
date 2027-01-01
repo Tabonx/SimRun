@@ -59,6 +59,12 @@ static xpc_object_t string_array(NSArray<NSString *> *a) {
 
 NSArray<NSString *> *SRDeclaredExtensions(NSArray<NSString *> *types) {
   NSMutableArray *exts = [NSMutableArray array];
+  for (NSString *identifier in types) {
+    UTType *type = [UTType typeWithIdentifier:identifier];
+    if (type.isDynamic && type.preferredFilenameExtension) {
+      [exts addObject:type.preferredFilenameExtension];
+    }
+  }
   NSDictionary *info = NSBundle.mainBundle.infoDictionary;
   for (NSString *key in @[ @"UTExportedTypeDeclarations", @"UTImportedTypeDeclarations" ]) {
     for (NSDictionary *decl in info[key]) {

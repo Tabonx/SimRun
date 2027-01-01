@@ -97,8 +97,14 @@ class Library(AppTest):
     def test_types(self):
         self.assertEqual(self.tell("Types", "types: com.tabonx.skyroom"), [
             "types: public.jpeg image/jpeg image true audio false",
+            "types: true",
             "types: com.adobe.pdf public.html true",
-            "types: com.tabonx.skyroom.cake -"])
+            "types: com.tabonx.skyroom.cake dyn.ah62d4rv4ge80655yrby0633rrbu1gppyrby1g true true",
+            "types: nothing-has-this -",
+            "types: com.canon.cr2-raw-image true",
+            "old types: public.jpeg image/jpeg image true audio false",
+            "old types: dyn.age80655yf31063k not.one",
+            "old types: dyn.ah62d4r34ge80y6dh"])
 
 
 if __name__ == "__main__":
