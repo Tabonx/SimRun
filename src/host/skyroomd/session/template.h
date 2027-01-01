@@ -9,6 +9,7 @@
 // template died first.
 - (pid_t)launchArgv:(NSArray<NSString *> *)argv env:(NSArray<NSString *> *)env cwd:(NSString *)cwd session:(mach_port_t)session
           bootstrap:(mach_port_t)bootstrap fds:(const int[3])fds onExit:(void (^)(int status))onExit;
+- (void)forget:(pid_t)app;   // one that may never end
 @end
 
 @interface SRTemplates : NSObject

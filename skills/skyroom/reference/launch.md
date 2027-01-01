@@ -43,8 +43,7 @@ find SkyRoom's helpers and other agents' apps.
 
 - **While lldb holds the app,** scripts time out as if it hung, and a screenshot is the last picture. Look and let go:
   `lldb -p <pid> --batch -o "bt all" -o detach`.
-- **A crash stays with lldb.** SkyRoom lists the app as running, and `skyroom crash` has nothing. Detach before you
-  quit it, or it can't be launched again.
+- **A crash stays with lldb.** SkyRoom lists the app as running, and `skyroom crash` has nothing.
 - **To stop an app before its code runs,** start `lldb -n MyApp -w` in the background, then `SKYROOM_TEMPLATES=0 skyroom run …`
   with a `--timeout` that covers the time you hold it. lldb can't launch the app itself.
 - **`leaks <pid>`** exits with 1 for nearly any app, as the system leaks too: search for your classes. "Not debuggable" does no

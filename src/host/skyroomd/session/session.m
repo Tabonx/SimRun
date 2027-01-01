@@ -12,7 +12,9 @@
 #import <IOSurface/IOSurface.h>
 #import <CoreMedia/CoreMedia.h>
 #include <sys/wait.h>
+#include <sys/proc.h>
 #include <fcntl.h>
+#include <libproc.h>
 #include <mach/mach_time.h>
 #include <mach/notify.h>
 #include "protocol.h"
@@ -31,6 +33,34 @@ NSNotificationName const SRSessionConditionsDidChangeNotification = @"SRSessionC
 // By place name: { x, top: of the screen, scale }
 static NSString *const kPlaces = @"SRRunWindows";
 static const NSTimeInterval kLate = 5;
+static const NSTimeInterval kKilled = 0.5, kStuck = 5;   // after a SIGKILL: when most have ended, and when one that hasn't won't
+
+static struct proc_bsdinfo Process(pid_t pid) {   // pid 0 once it has ended
+  struct proc_bsdinfo info = { 0 };
+  proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info);
+  return info;
+}
+// Stopped by a debugger, which a SIGKILL doesn't end before that lets go.
+static BOOL IsHeld(pid_t pid) {
+  mach_port_t task = MACH_PORT_NULL;
+  if (!(Process(pid).pbi_flags & PROC_FLAG_TRACED) || task_name_for_pid(mach_task_self(), pid, &task)) {
+    return NO;
+  }
+  struct mach_task_basic_info info = { 0 };
+  mach_msg_type_number_t n = MACH_TASK_BASIC_INFO_COUNT;
+  task_info(task, MACH_TASK_BASIC_INFO, (task_info_t)&info, &n);
+  mach_port_deallocate(mach_task_self(), task);
+  return info.suspend_count > 0;   // at a breakpoint too, where the process counts as running
+}
+static NSString *WhyLeft(pid_t pid) {
+  if (!IsHeld(pid)) {
+    return @"the system doesn't end it";
+  }
+  uint32_t holder = Process(pid).pbi_ppid;
+  struct proc_bsdinfo debugger = Process((pid_t)holder), its = Process((pid_t)debugger.pbi_ppid);   // debugserver, of lldb
+  return [NSString stringWithFormat:@"%s (pid %u)%@ holds it, and it ends once that lets go", debugger.pbi_pid ? debugger.pbi_comm : "a debugger", holder,
+                                    its.pbi_pid ? [NSString stringWithFormat:@" of %s (pid %u)", its.pbi_comm, its.pbi_pid] : @""];
+}
 
 @interface SRSession () <SRFrameDelegate>
 @end
@@ -39,7 +69,8 @@ static const NSTimeInterval kLate = 5;
   SRView *_view;
   CALayer *_surfaceLayer;
   mach_port_t _port;
-  dispatch_source_t _portSource, _procSource;
+  dispatch_source_t _portSource;
+  __weak SRTemplate *_launchTemplate;
   NSMutableDictionary<NSNumber *, id> *_surfaces;   // by ID; those not used for a second go
   NSMutableSet<NSNumber *> *_usedSurfaces;
   BOOL _forgetting;
@@ -187,13 +218,16 @@ static const NSTimeInterval kLate = 5;
       }
       return NO;
     }
-    _procSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
-    dispatch_source_set_event_handler(_procSource, ^{
+    dispatch_source_t exit = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
+    dispatch_source_set_event_handler(exit, ^{
+      dispatch_source_cancel(exit);
       int status = 0;
       waitpid(pid, &status, 0);
       [weakSelf exited:status];
     });
-    dispatch_resume(_procSource);
+    dispatch_resume(exit);
+  } else {
+    _launchTemplate = launchTemplate;
   }
   _pid = pid;
   _takesScripts = [env indexOfObjectPassingTest:^BOOL(NSString *kv, NSUInteger i, BOOL *stop) {
@@ -214,9 +248,6 @@ static const NSTimeInterval kLate = 5;
     return;
   }
   _exited = YES;
-  if (_procSource) {
-    dispatch_source_cancel(_procSource);
-  }
   dispatch_source_cancel(_portSource);
   if (_view.inputPort) {
     mach_port_deallocate(mach_task_self(), _view.inputPort);
@@ -351,14 +382,34 @@ static const NSTimeInterval kLate = 5;
 - (void)terminateUntold {
   if (_pid > 0 && !_exited) {
     _terminated = YES;
-    kill(_pid, SIGKILL);
+    [self kill];
   }
+}
+// What a SIGKILL doesn't end is over for SkyRoom all the same, so that the app can run again.
+- (void)kill {
+  pid_t pid = _pid;
+  kill(pid, SIGKILL);
+  __weak SRSession *weakSelf = self;
+  void (^leaveAfter)(NSTimeInterval, BOOL) = ^(NSTimeInterval seconds, BOOL onlyHeld) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      SRSession *s = weakSelf;
+      BOOL there = Process(pid).pbi_pid;
+      if (!s || s->_exited || (onlyHeld && there && !IsHeld(pid))) {
+        return;
+      }
+      s->_leftBecause = there ? WhyLeft(pid) : nil;
+      [s->_launchTemplate forget:pid];
+      [s exited:SIGKILL];
+    });
+  };
+  leaveAfter(kKilled, YES);
+  leaveAfter(kStuck, NO);
 }
 - (void)terminate {
   if (_pid <= 0 || _exited) {
     return;
   }
-  if (_suspended) {   // as on iOS
+  if (_suspended || IsHeld(_pid)) {   // as on iOS; one that is held can't answer
     [self terminateUntold];
     return;
   }
@@ -376,7 +427,7 @@ static const NSTimeInterval kLate = 5;
       SRSession *s = weakSelf;
       if (s && !s->_exited && s->_pid == pid && !(onlyHung && s->_ending)) {
         s->_hung |= onlyHung;
-        kill(pid, SIGKILL);
+        [s kill];
       }
     });
   };
@@ -400,7 +451,7 @@ static const NSTimeInterval kLate = 5;
     _ending = YES;
   } else if (what == SR_APP_EXPIRED) {
     _expired = YES;
-    kill(_pid, SIGKILL);
+    [self kill];
   } else if (what == SR_APP_SUSPEND && !_terminated && !self.runsScript) {
     _suspended = YES;
     kill(_pid, SIGSTOP);
