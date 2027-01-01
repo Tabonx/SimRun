@@ -94,6 +94,22 @@ final class Staying: NSObject, URLSessionTaskDelegate {
     }
     return to.sin_port.bigEndian
   }
+  // As .NET does, to the IPv4 address in an IPv6 socket: 0 or the error.
+  @objc static func connectMapped(_ host: String, port: Int) -> Int32 {
+    let client = socket(AF_INET6, SOCK_STREAM, 0), size = socklen_t(MemoryLayout<sockaddr_in6>.size)
+    defer { close(client) }
+    var no: Int32 = 0, to = sockaddr_in6()
+    setsockopt(client, IPPROTO_IPV6, IPV6_V6ONLY, &no, socklen_t(MemoryLayout<Int32>.size))
+    to.sin6_len = UInt8(size)
+    to.sin6_family = sa_family_t(AF_INET6)
+    to.sin6_port = in_port_t(port).bigEndian
+    precondition(inet_pton(AF_INET6, "::ffff:\(host)", &to.sin6_addr) == 1)
+    typealias Connect = @convention(c) (Int32, UnsafePointer<sockaddr>, socklen_t) -> Int32
+    let connect = unsafeBitCast(dlsym(dlopen(nil, RTLD_NOW), "connect$NOCANCEL"), to: Connect.self)
+    return withUnsafePointer(to: &to) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(client, $0, size) == 0 ? 0 : errno }
+    }
+  }
   @objc static func path() -> String { describe(monitor.currentPath) }
   @objc static func write(_ lines: Int) {
     let start = Date()
