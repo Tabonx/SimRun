@@ -94,10 +94,10 @@ class Notifications(AppTest):
         self.allow()
         self.tap("Notify at noon")
         self.wait("scheduled noon")
-        self.tap("Notify yesterday")
+        self.tap("Notify in 2020")
         self.wait("scheduled noon")   # without an error, and in place of the one that would come
         listed = self.listed()
-        self.assertEqual([n["id"] for n in listed["pending"]], ["every yesterday"])
+        self.assertEqual([n["id"] for n in listed["pending"]], ["every 2020"])
         self.assertEqual(listed["delivered"], [])
 
     def test_time_zone(self):

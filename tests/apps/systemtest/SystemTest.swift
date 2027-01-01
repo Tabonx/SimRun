@@ -116,10 +116,10 @@ func describe(_ n: UNNotification) -> String {
       event("not scheduled: \(error)")
     }
   }
-  static func scheduleYesterday() async {
-    let yesterday = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: Date(timeIntervalSinceNow: -86400))
-    await schedule("every yesterday", UNCalendarNotificationTrigger(dateMatching: yesterday, repeats: true))
-    await schedule("noon", UNCalendarNotificationTrigger(dateMatching: yesterday, repeats: false))
+  static func scheduleLongAgo() async {
+    let past = DateComponents(year: 2020, month: 1, day: 1, hour: 12)
+    await schedule("every 2020", UNCalendarNotificationTrigger(dateMatching: past, repeats: true))
+    await schedule("noon", UNCalendarNotificationTrigger(dateMatching: past, repeats: false))
   }
   static func list() async {
     let s = await center.notificationSettings()
@@ -219,7 +219,7 @@ struct Buttons: View {
       Button("Notify now") { Task { await Notifications.schedule("now", nil) } }
       Button("Notify in 2 seconds") { Task { await Notifications.schedule("soon", UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)) } }
       Button("Notify at noon") { Task { await Notifications.schedule("noon", UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 12), repeats: true)) } }
-      Button("Notify yesterday") { Task { await Notifications.scheduleYesterday() } }
+      Button("Notify in 2020") { Task { await Notifications.scheduleLongAgo() } }
       Button("List notifications") { Task { await Notifications.list() } }
       Button("Register for remote notifications") { UIApplication.shared.registerForRemoteNotifications() }
     }
