@@ -171,16 +171,14 @@ void SRCancelTouches(void) {
 
 void SRInstallUIBindings(JSValue *native) {
   gFingersDown = [NSMutableDictionary dictionary];
-  Class V = SRJSValueClass();
-  JSValue *ui = [V valueWithNewObjectInContext:native.context];
+  JSValue *ui = [SRJSValueClass() valueWithNewObjectInContext:native.context];
   // touch(finger, phase, x, y): phase 1 began, 2 moved, 3 ended, 4 cancelled (hid.h); scene points
-  ui[@"touch"] = ^JSValue *(int finger, int phase, double x, double y) {
+  ui[@"touch"] = ^(int finger, int phase, double x, double y) {
     gFingersDown[@(finger)] = phase < 3 ? @(CGPointMake(x, y)) : nil;
     SRScriptHolds(@(finger), phase < 3);
     SRScriptPointer(CGPointMake(x, y), phase < 3);
     SRHIDTouchFinger(finger, phase, (float)x, (float)y);
     SRScriptSettle();
-    return [V valueWithUndefinedInContext:SRCurrentContext()];
   };
   // onWheel(x, y): whether a finger there would turn the wheel of a picker
   ui[@"onWheel"] = ^BOOL(double x, double y) {
@@ -234,17 +232,15 @@ void SRInstallUIBindings(JSValue *native) {
     return SRToJS(d);
   };
   // key(usage, down): a key by its HID usage (page 7), e.g. 0x28 Return, 0xE3 left Command
-  ui[@"key"] = ^JSValue *(uint32_t usage, BOOL down) {
+  ui[@"key"] = ^(uint32_t usage, BOOL down) {
     SRHIDKeyUsage(usage, down);
     SRScriptSettle();
-    return [V valueWithUndefinedInContext:SRCurrentContext()];
   };
   // afterKeys(fn): fn called once UIKit has handled the keys sent with key() (hid.h); text sent after keys waits for it
-  ui[@"afterKeys"] = ^JSValue *(JSValue *fn) {
+  ui[@"afterKeys"] = ^(JSValue *fn) {
     SRHIDAfterKeys(SRInScript(^{
       [fn callWithArguments:@[]];
     }));
-    return [V valueWithUndefinedInContext:SRCurrentContext()];
   };
   // type(string): into the focused text input, one character at a time, as typed (textinput.h); false if none has focus
   ui[@"type"] = ^BOOL(NSString *text) {

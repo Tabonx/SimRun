@@ -213,15 +213,15 @@ static BOOL SRTouchReaches(UIView *v, UIView *own, CGPoint p) {
 NSDictionary *SRTapPoint(id e) {
   id target = SRActingPart(e) ?: e;
   UIView *own = SRViewOf(e);
+  CGRect seen = SRActiveScene().coordinateSpace.bounds;
+  for (UIView *v = own == e ? own.superview : own; v; v = v.superview) {
+    seen = SRSeenIn(v, seen);
+  }
   BOOL remote = SRIsRemoteView(own);
   if (remote) {   // touches go through it, to the process that draws there
     while (own.superview && ![own.nextResponder isKindOfClass:UIViewController.class]) {
       own = own.superview;
     }
-  }
-  CGRect seen = SRActiveScene().coordinateSpace.bounds;
-  for (UIView *v = SRViewOf(e) == e ? [e superview] : SRViewOf(e); v; v = v.superview) {
-    seen = SRSeenIn(v, seen);
   }
   CGRect f = CGRectIntersection([target accessibilityFrame], seen);
   if (CGRectIsEmpty(f)) {
