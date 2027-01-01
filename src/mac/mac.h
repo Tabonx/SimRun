@@ -9,6 +9,7 @@
 //   web.m        the sound and the microphone of its web views
 //   home.m       its home, preferences and app groups
 //   pasteboard.m its pasteboards
+//   notify.m     its Darwin notifications
 //   entitlements.m the entitlements that it has where it came from
 //   icloud.m     iCloud, signed out
 //   focus.m      which of its windows is key

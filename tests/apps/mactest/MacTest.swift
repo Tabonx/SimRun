@@ -277,6 +277,16 @@ final class Delegate: NSObject, NSApplicationDelegate {
     task_get_special_port(mach_task_self_, TASK_BOOTSTRAP_PORT, &bootstrap)
     return unsafeBitCast(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "bootstrap_look_up"), to: LookUp.self)(bootstrap, service, &port) == KERN_SUCCESS
   }
+  @objc static var heard: [String] = []
+  @objc static func listen(_ name: String) {
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, name, _, _ in
+      let name = name!.rawValue as String
+      MainActor.assumeIsolated { Probe.heard.append(name) }
+    }, name as CFString, nil, .deliverImmediately)
+  }
+  @objc static func tell(_ name: String) {
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name as CFString), nil, nil, true)
+  }
   @objc static func tellOtherApps() {
     let center = DistributedNotificationCenter.default(), name = Notification.Name("com.example.skyroom.mactest.said")
     center.postNotificationName(name, object: "name", deliverImmediately: true)

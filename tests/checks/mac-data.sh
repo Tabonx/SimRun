@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: any-runtime
-# check: covers=src/mac/home.m,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/skyroomd/device/containers
+# check: covers=src/mac/home.m,src/mac/notify.m,src/host/skyroomd/server/mac.m,src/host/skyroomd/isolation/,src/host/skyroomd/device/containers
 # check: covers=src/host/skyroomd/apps/maccopy,src/host/skyroomd/apps/appcopy,tests/apps/mactest/
 # A macOS app has the data of its profile and never the user's, and it runs as it is now, however often it is rebuilt (docs/macos.md).
 fail() { echo "FAIL $1"; cat $TMP/out; exit 1; }
@@ -50,6 +50,16 @@ is $PROFILE "'write:', '$user_home/.skyroom-check'" "Operation not permitted"
 start $PROFILE-3 $user_home/Library/Preferences $TMP
 is $PROFILE-3 "'read:', '$user_home/Library/Preferences'" "Operation not permitted"
 is $PROFILE-3 "'read:', '$TMP'" "read"
+
+# nor does an installed copy of the app, or another profile, hear what it tells its widgets, or it them. What is macOS's, everybody does
+told=$id.told everybody=com.apple.skyroom.$PROFILE.told
+notifyutil -w $told -w $everybody > $TMP/heard & listener=$!
+trap 'kill $listener 2> /dev/null; for p in $PROFILE $PROFILE-2 $PROFILE-3; do skyroom quit MacTest -p $p 2> /dev/null; done' EXIT
+for p in $PROFILE $PROFILE-2; do probe $p "'listen:', '$told'"; probe $p "'listen:', '$everybody'"; done
+notifyutil -p $told > /dev/null; probe $PROFILE "'tell:', '$told'"; probe $PROFILE "'tell:', '$everybody'"
+heard() { skyroom eval MacTest -p $1 "await sleep(300); return objc.send('Probe', 'heard').join()" 2>&1; }
+[[ $(heard $PROFILE) == $told,$everybody && $(heard $PROFILE-2) == $everybody && $(<$TMP/heard) == $told$'\n'$everybody ]] ||
+  fail "heard $(heard $PROFILE), in another profile $(heard $PROFILE-2), outside $(<$TMP/heard)"
 
 # the space that macOS would make for a file, without which apps refuse to save. It changes meanwhile
 probe $PROFILE "'space'"
