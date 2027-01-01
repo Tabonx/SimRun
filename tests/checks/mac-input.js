@@ -308,3 +308,6 @@ await get('disclosure', 'Bread').tap();
 await app.scrollTo(get('row', 'Roll 50'));
 await get('row', 'Roll 50').tap();
 await expect(get('row', 'Roll 50')).toBeSelected();
+
+await app.press('Meta+Alt+w');
+await expect(app.getByRole('window')).toHaveCount(0);
