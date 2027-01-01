@@ -74,9 +74,37 @@ static UIView *SRViewOf(id e) {
   return e;
 }
 
+// SwiftUI takes a touch beside a button or a field of its own too. How wide the finger is, it learns from the touch that UIKit
+// is finding a view for, and without one it takes only those on them.
+@interface _UIHitTestContext : NSObject
++ (instancetype)contextWithPoint:(CGPoint)point radius:(CGFloat)radius;
+@end
+extern _UIHitTestContext *_UICurrentHitTestContext(void) __attribute__((weak_import));
+
+// Where UIKit keeps it. The function only returns it: adrp x8, page; ldr x0, [x8, offset]
+static CFTypeRef *SRCurrentHitTest(void) {
+  const uint32_t *code = (void *)_UICurrentHitTestContext;
+  if (!code || (code[0] & 0x9f00001f) != 0x90000008 || (code[1] & 0xffc003ff) != 0xf9400100) {
+    return NULL;
+  }
+  int64_t pages = (int64_t)((uint64_t)((code[0] >> 5 & 0x7ffff) << 2 | (code[0] >> 29 & 3)) << 43) >> 43;
+  return (CFTypeRef *)(((uintptr_t)code & ~0xfffUL) + pages * 4096 + (code[1] >> 10 & 0xfff) * 8);
+}
+
 UIView *SRViewTouchedAt(CGPoint p) {
   UIWindow *w = SRHIDWindowAt(p);
-  return SRHIDHitTest(w, [w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace]);
+  p = [w convertPoint:p fromCoordinateSpace:w.windowScene.coordinateSpace];
+  CFTypeRef *current = SRCurrentHitTest(), before = current ? *current : NULL;
+  __attribute__((objc_precise_lifetime)) _UIHitTestContext *finger = nil;
+  if (current) {
+    finger = [NSClassFromString(@"_UIHitTestContext") contextWithPoint:p radius:SRHID_TOUCH_RADIUS];
+    *current = (__bridge CFTypeRef)finger;
+  }
+  UIView *v = SRHIDHitTest(w, p);
+  if (current) {
+    *current = before;
+  }
+  return v;
 }
 
 @interface NSObject (SRViewAnimationDelegate)
