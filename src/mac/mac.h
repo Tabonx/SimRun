@@ -84,6 +84,8 @@ void SRMacInstallInput(JSValue *ui);
 void SRMacInstallSettings(JSValue *settings);
 void SRMacTakeInput(void);
 void SRMacNothingCame(NSString *why);      // of the last input
+void SRMacRefused(NSString *why);          // as well, for what an app doesn't get here
+void SRMacRefuseDrag(NSString *why);       // the same, unless the input is only a click, which drops nothing anywhere
 void SRMacReleaseInput(void);
 void SRMacEndEvent(void);                  // an empty one: only after an event does an undo group close, and a stopped modal loop end
 void SRMacPressReturn(void);
@@ -110,7 +112,12 @@ BOOL SRMacIsChoosing(void);                // an item, which hasn't done yet wha
 // upper left corner.
 #pragma GCC visibility push(default)
 id SRMacTestElementAt(CGPoint p);          // the accessibility element that is seen there, or nil
-BOOL SRMacTestPress(CGPoint p);            // the mouse goes down; NO: there is no window
+void SRMacTestMove(CGPoint p);
+BOOL SRMacTestPress(CGPoint p, BOOL right, NSUInteger clicks);   // the mouse goes down; NO: there is no window
+BOOL SRMacTestDrag(CGPoint p);             // NO: no button is down
+BOOL SRMacTestScroll(CGPoint p, int dx, int dy, int phase);   // in pixels; the phase of a gesture on the trackpad, 0: of a wheel
+NSString *SRMacTestRefused(void);          // what the app asked for since the last time and doesn't get
+NSDictionary *SRMacTestPicture(CGRect r);   // { png, scale } or { error }; empty: all of the first display; off the main thread
 void SRMacTestRelease(void);
 NSEventModifierFlags SRMacTestHold(NSEventModifierFlags flags);   // these and no others; which were held before
 BOOL SRMacTestKey(NSString *character);    // presses and releases it; NO: there is none

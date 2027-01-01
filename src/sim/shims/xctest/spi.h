@@ -94,6 +94,7 @@
 - (id)capabilities;
 // XCTScreenshotRequest, XCTImage and what it is made of
 - (CGRect)rect;
+- (NSInteger)screenID;
 - (instancetype)initWithUniformTypeIdentifier:(NSString *)uti compressionQuality:(double)quality;
 - (instancetype)initWithScale:(double)scale;
 - (instancetype)initWithData:(NSData *)data encodedIn:(id)encoding metadata:(id)metadata;
@@ -111,6 +112,7 @@
 - (NSUInteger)clickCount;
 - (CGPoint)coordinate;
 - (CGPoint)destination;
+- (CGVector)deltaVector;
 - (NSString *)string;
 - (NSString *)key;
 - (NSUInteger)keyModifierFlags;

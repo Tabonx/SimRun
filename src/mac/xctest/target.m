@@ -27,7 +27,12 @@ void SRSystem(NSString *name, NSDictionary *args, SRReply reply) {
 // mac.dylib's (mac.h)
 #define SR_MAC(function) static __typeof__(SRMac##function) *function
 SR_MAC(TestElementAt);
+SR_MAC(TestMove);
 SR_MAC(TestPress);
+SR_MAC(TestDrag);
+SR_MAC(TestScroll);
+SR_MAC(TestRefused);
+SR_MAC(TestPicture);
 SR_MAC(TestRelease);
 SR_MAC(TestHold);
 SR_MAC(TestKey);
@@ -164,7 +169,7 @@ static id ElementAt(CGPoint p) {
 }
 
 // ---------------------------------------------------------------- input
-static NSString *Press(CGPoint p) {
+static NSString *Press(CGPoint p, BOOL right, NSUInteger clicks) {
   NSMenuItem *item = ItemUnder(p);
   if (item && (!item.enabled || item.separatorItem)) {
     return nil;   // the menu stays open, as on any Mac
@@ -177,18 +182,22 @@ static NSString *Press(CGPoint p) {
   } else if (Deepest() != NSApp.mainMenu) {   // the click only closes the menu
     gOpen = nil;
     [OpenMenu() cancelTracking];
-  } else if (!TestPress(p)) {
+  } else if (!TestPress(p, right, clicks)) {
     return [NSString stringWithFormat:@"no window of the app is at (%g, %g)", p.x, p.y];
   }
   return nil;
 }
+static NSString *InMenu(void) {
+  return Deepest() == NSApp.mainMenu ? nil : @"a menu is open, and skyroom test can only click and move over its items in a macOS app";
+}
 static NSString *Hover(CGPoint p) {
   NSMenuItem *item = ItemUnder(p);
-  if (!item) {
-    return @"skyroom test can't move the pointer over what isn't a menu of a macOS app";
-  }
-  if (Deepest() != NSApp.mainMenu) {
+  if (item && InMenu()) {
     Open(item.enabled && item.submenu ? item.submenu : item.menu);
+  } else if (InMenu()) {
+    return InMenu();
+  } else if (!item) {
+    TestMove(p);
   }
   return nil;
 }
@@ -235,7 +244,8 @@ static void Quits(void) {
 static void Play(NSArray<NSDictionary *> *events, SRReply reply) {
   NSDictionary *e = events.firstObject;
   if (!e) {
-    reply(@{});
+    NSString *refused = TestRefused();
+    reply(refused ? Answer(nil, Error(refused)) : @{});
     return;
   }
   NSMutableArray *rest = [[events subarrayWithRange:NSMakeRange(1, events.count - 1)] mutableCopy];
@@ -243,11 +253,15 @@ static void Play(NSArray<NSDictionary *> *events, SRReply reply) {
   NSString *kind = e[@"kind"], *problem = nil;
   NSEventModifierFlags after = NSEvent.modifierFlags;
   if ([kind isEqual:@"press"]) {
-    problem = Press(p);
+    problem = Press(p, [e[@"right"] boolValue], [e[@"clicks"] unsignedIntegerValue]);
   } else if ([kind isEqual:@"release"]) {
     TestRelease();
   } else if ([kind isEqual:@"hover"]) {
     problem = Hover(p);
+  } else if ([kind isEqual:@"drag"]) {
+    problem = InMenu() ?: TestDrag(p) ? nil : @"skyroom test can't drag from the menu bar of a macOS app";
+  } else if ([kind isEqual:@"scroll"]) {
+    problem = InMenu() ?: TestScroll(p, [e[@"dx"] intValue], [e[@"dy"] intValue], [e[@"phase"] intValue]) ? nil : [NSString stringWithFormat:@"no window of the app is at (%g, %g)", p.x, p.y];
   } else if ([kind isEqual:@"hold"]) {
     after = Modifiers([e[@"modifiers"] unsignedIntegerValue]);
     TestHold(after);
@@ -322,10 +336,19 @@ static void Serve(NSDictionary *q, SRReply reply) {
     }];
   } else if ([op isEqual:@"at"]) {
     reply(Answer(ElementAt(CGPointMake([q[@"x"] doubleValue], [q[@"y"] doubleValue])), Error(@"nothing of the app is there")));
+  } else if ([op isEqual:@"action"]) {
+    AXError failed = AXUIElementPerformAction([q[@"element"] AXUIElement], (__bridge CFStringRef)q[@"action"]);
+    reply(failed ? Answer(nil, Error([NSString stringWithFormat:@"the element doesn't take %@: accessibility error %d", q[@"action"], failed])) : @{});
+  } else if ([op isEqual:@"picture"]) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSDictionary *picture = TestPicture([q[@"rect"] rectValue]);
+      reply(picture[@"error"] ? Answer(nil, Error(picture[@"error"])) : Answer(picture, nil));
+    });
   } else if ([op isEqual:@"menuOpens"]) {
     WhenMenuOpens(100, reply);
   } else if ([op isEqual:@"play"]) {
     gPlaying = reply;
+    TestRefused();
     Play(q[@"events"], ^(NSDictionary *answer) {
       gPlaying = nil;
       reply(answer);
@@ -341,7 +364,12 @@ static void Start(int fd, NSString *support) {
     return;
   }
   SR_FIND(TestElementAt);
+  SR_FIND(TestMove);
   SR_FIND(TestPress);
+  SR_FIND(TestDrag);
+  SR_FIND(TestScroll);
+  SR_FIND(TestRefused);
+  SR_FIND(TestPicture);
   SR_FIND(TestRelease);
   SR_FIND(TestHold);
   SR_FIND(TestKey);

@@ -104,10 +104,13 @@ SR_INTERPOSE(Repeat, NXKeyRepeatInterval)
 typedef void (*DragEnd)(void *drag, OSStatus status, void *context);
 extern OSStatus CoreDragStartDragging(void);
 extern OSStatus CoreDragStartDraggingAsync(void *drag, uint64_t modifiers, uint64_t options, DragEnd end, void *context);
+static NSString *const kNoDrag = @"the app asked for drag and drop, which it doesn't get in SkyRoom";
 static OSStatus Drag(void) {
+  SRMacRefuseDrag(kNoDrag);
   return userCanceledErr;
 }
 static OSStatus DragAsync(void *drag, uint64_t modifiers, uint64_t options, DragEnd end, void *context) {
+  SRMacRefuseDrag(kNoDrag);
   CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
     end(drag, userCanceledErr, context);
   });
@@ -210,7 +213,7 @@ SR_LEAVE_OUT(SLPSPostHideReq)
 
 // What an app opens outside itself, or does with the whole screen. A script is told.
 static void Tell(NSString *what) {
-  SRMacNothingCame([NSString stringWithFormat:@"the app asked for %@, which it doesn't get in SkyRoom", what]);
+  SRMacRefused([NSString stringWithFormat:@"the app asked for %@, which it doesn't get in SkyRoom", what]);
 }
 static void Refuse(Class class, SEL selector, NSString *what) {
   SRMacReplace(class, selector, ^id(id self, id argument) {

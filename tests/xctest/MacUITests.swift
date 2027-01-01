@@ -15,6 +15,9 @@ final class MacUITests: XCTestCase {
     app.menuBars.menuItems[window].click()
     XCTAssertTrue(app.windows[window].waitForExistence(timeout: 5))
   }
+  func at(_ element: XCUIElement, _ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+    element.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+  }
   func testWindowsAndApps() {
     XCTAssertEqual(app.state, .runningForeground)
     XCTAssertEqual(app.windows.count, 1)
@@ -63,6 +66,83 @@ final class MacUITests: XCTestCase {
     }
     canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)).click()
     XCTAssertEqual(did, "click")
+  }
+  func testMouseButtons() {
+    open("Input")
+    let canvas = input.images["Canvas"], report = input.staticTexts["Report"]
+    canvas.doubleClick()
+    XCTAssertEqual(did, "click 2")
+    report.doubleClick()
+    XCTAssertEqual(did, "opened")
+    canvas.rightClick()
+    XCTAssertEqual(did, "right click")
+    report.rightClick()
+    XCTAssertFalse(app.menuItems["Lock"].isEnabled)
+    app.menuItems["Move To"].click()
+    app.menuItems["Trash"].click()
+    XCTAssertEqual(did, "moved to the trash")
+  }
+  func testDrag() {
+    open("Input")
+    at(input.images["Canvas"], 20, 20).click(forDuration: 0.1, thenDragTo: at(input.images["Canvas"], 120, 30))
+    XCTAssertEqual(did, "drag by 100, 10")
+    open("Controls")
+    let slider = app.windows["Controls"].sliders.firstMatch
+    slider.adjust(toNormalizedSliderPosition: 0.8)
+    XCTAssertEqual(slider.normalizedSliderPosition, 0.8, accuracy: 0.02)
+  }
+  func testMovesAndResizesAWindow() {
+    open("Input")
+    let before = input.frame, corner = CGPoint(x: before.width - 1, y: before.height - 1)
+    func drag(_ from: CGPoint, by distance: CGFloat) { at(input, from.x, from.y).click(forDuration: 0.1, thenDragTo: at(input, from.x + distance, from.y)) }
+    drag(CGPoint(x: 300, y: 12), by: 50)
+    XCTAssertEqual(input.frame, before.offsetBy(dx: 50, dy: 0))
+    drag(CGPoint(x: 300, y: 12), by: -50)
+    drag(corner, by: 40)
+    let grown = input.frame.width - before.width
+    XCTAssertGreaterThan(grown, 0)
+    drag(CGPoint(x: corner.x + grown, y: corner.y), by: -40)
+    XCTAssertEqual(input.frame, before)   // macOS keeps it for the next test
+  }
+  func testHover() {
+    open("Input")
+    input.images["Canvas"].hover()
+    XCTAssertEqual(did, "entered")
+    input.buttons["Open"].hover()
+    XCTAssertEqual(did, "left")
+    input.staticTexts["Report"].hover()
+    XCTAssertEqual(did, "over the report")
+    input.buttons["Open"].hover()
+    XCTAssertEqual(did, "off the report")
+  }
+  func testScroll() {
+    open("Input")
+    input.images["Canvas"].scroll(byDeltaX: 5, deltaY: -30)
+    XCTAssertEqual(did, "scrolled by 5, -30")
+    input.images["Canvas"].swipeUp()
+    XCTAssertTrue(did.hasSuffix(" and ended"), did)
+    XCTAssertTrue(input.staticTexts["Line 1"].isHittable)
+    input.outlines.firstMatch.swipeUp()
+    XCTAssertFalse(input.staticTexts["Line 1"].isHittable)
+    open("Controls")
+    app.windows["Controls"].buttons["Offer 5"].click()   // scrolled to first
+    open("Input")
+    XCTAssertEqual(did, "offer 5")
+  }
+  func testPictures() throws {
+    open("Input")
+    let canvas = input.images["Canvas"], frame = canvas.frame, scale = NSScreen.screens[0].backingScaleFactor
+    func check(_ shot: XCUIScreenshot, of place: CGRect, line: UInt = #line) throws {   // the canvas is there, and nothing of it over its edge
+      let pixels = try XCTUnwrap(NSBitmapImageRep(data: shot.pngRepresentation), line: line)
+      XCTAssertEqual(CGSize(width: pixels.pixelsWide, height: pixels.pixelsHigh), CGSize(width: place.width * scale, height: place.height * scale), line: line)
+      for (y, isGreen) in [(frame.minY - 2, false), (frame.minY + 2, true), (frame.maxY - 2, true), (frame.maxY + 2, false)] where y > place.minY && y < place.maxY {
+        let color = try XCTUnwrap(pixels.colorAt(x: Int((frame.midX - place.minX) * scale), y: Int((y - place.minY) * scale)), line: line)
+        XCTAssertEqual(color.greenComponent - color.redComponent > 0.3, isGreen, "\(y): \(color)", line: line)
+      }
+    }
+    try check(canvas.screenshot(), of: frame)
+    try check(input.screenshot(), of: input.frame)
+    try check(XCUIScreen.main.screenshot(), of: NSScreen.screens[0].frame)
   }
   func testMenus() {
     open("Input")
@@ -148,6 +228,8 @@ final class MacUITests: XCTestCase {
     window.checkBoxes["Cover"].click()
     below.click()
     XCTAssertEqual(window.staticTexts["covered.did"].value as? String, "below")
+    window.staticTexts["In a card"].click()
+    XCTAssertEqual(window.staticTexts["covered.did"].value as? String, "card")
     open("Input")
     XCTAssertFalse(below.isHittable)
   }
@@ -161,12 +243,24 @@ final class NotSupportedTests: XCTestCase {
     app.launch()
   }
   var field: XCUIElement { app.windows["MacTest"].textFields.firstMatch }
-  func testRightClick() { field.rightClick() }
-  func testDoubleClick() { field.doubleClick() }
-  func testDrag() { field.click(forDuration: 0.1, thenDragTo: app.windows["MacTest"]) }
-  func testScroll() { field.scroll(byDeltaX: 0, deltaY: 10) }
-  func testHover() { field.hover() }
-  func testScreenshot() { _ = app.screenshot() }
+  func testDragAndDrop() {
+    app.menuBars.menuBarItems["Window"].click()
+    app.menuBars.menuItems["Input"].click()
+    app.windows["Input"].staticTexts["Line 1"].click(forDuration: 0.5, thenDragTo: app.windows["Input"].staticTexts["Line 3"])
+  }
+  func testScrollWithAMenuOpen() {
+    app.menuBars.menuBarItems["File"].click()
+    field.scroll(byDeltaX: 0, deltaY: 10)
+  }
+  func testHoverWithAMenuOpen() {
+    app.menuBars.menuBarItems["File"].click()
+    field.hover()
+  }
+  func testSecondDisplay() throws {
+    let second = try XCTUnwrap(XCUIScreen.screens.dropFirst().first, "takes pictures only of the first display: there is no other")
+    _ = second.screenshot()
+  }
+  func testMinimize() { app.windows["MacTest"].buttons[XCUIIdentifierMinimizeWindow].click() }
   func testKeyThatIsMissing() { field.typeKey(.F13, modifierFlags: []) }
   func testShortcutWithoutAKey() { field.typeKey("é", modifierFlags: .command) }
   func testAlternateItem() {

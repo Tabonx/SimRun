@@ -117,7 +117,6 @@ SR_LEAVE_OUT(SLSTransactionAddWindowsToSpacesAndRemoveFromSpaces)
 SR_LEAVE_OUT(SLSTransactionMoveWindowsToManagedSpace)
 SR_LEAVE_OUT(SLSPackagesAddWindowToDraggingSpace)
 SR_LEAVE_OUT(SLSPackagesAssignDraggedWindowToDestinationSpace)
-SR_LEAVE_OUT(SLSPackagesDragWindowRelativeToMouse)   // the window server puts it on a display as the user's button goes up
 SR_LEAVE_OUT(SLSTransactionSystemStatusBarRegisterSortedWindow)
 SR_LEAVE_OUT(SLSTransactionSystemStatusBarRegisterReplicantWindow)
 SR_LEAVE_OUT(SLSSystemStatusBarRegisterWindow)
