@@ -220,7 +220,8 @@ after as much real time.
 
 ## Network
 
-These see the app's `URLSession` requests, not web views, WebSockets or background sessions.
+These see the app's `URLSession` requests, not web views, WebSockets, background sessions, Network.framework or a library with sockets of
+its own, such as .NET's `HttpClient`. Actions and snapshots don't wait for those: `await expect(…)` what they bring to the screen.
 
 | | |
 |---|---|

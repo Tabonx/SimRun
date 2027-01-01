@@ -15,6 +15,7 @@ SR_HIDDEN extern int gSRNetworkVerbose;
 SR_HIDDEN SRNetworkConditions *SRNetworkGetConditions(void);
 SR_HIDDEN void SRNetworkSetConditions(SRNetworkConditions *conditions);
 SR_HIDDEN void SRNetworkSetOffline(BOOL offline);   // offline.m: for all but the requests http.m answers
+SR_HIDDEN NSArray<NSString *> *SRNetworkPeers(void);   // offline.m: "address:port" of what the app's own TCP sockets connected to, 16 at most
 
 // Asked, on the main thread, about each request while it is set: it calls `decide` once, with nil (let it go on) or
 // { status, headers, body: NSData } or { error: an NSURLErrorDomain code }.

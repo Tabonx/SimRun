@@ -17,7 +17,7 @@ skyroom run --detach --headless --mute --clock manual --date 2026-01-31T09:30 --
 - **`--replay`** answers HTTP requests from the recording and keeps the app offline. A recording has the usual
   credentials redacted, but not every secret, and it has the response bodies: look at it before you commit it.
   `--record` with the same file adds what is missing.
-- **Which requests did it make?** `app.network.requests()` lists them, in any app.
+- **Which requests did it make?** `app.network.requests()` lists those of its `URLSession`, in any app.
 - **Stub a response:** `app.route("**/v1/profile", { json: { name: "Ada" } })`, or fail it:
   `app.route("**/v1/**", route => route.abort())`. `--network slow` makes them slow.
 - **Change a real response:** `app.route("**/v1/profile", async route => { const response = await route.fetch(); const json =

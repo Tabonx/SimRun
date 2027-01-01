@@ -10,13 +10,17 @@
 // mDNSResponder.
 #include <arpa/inet.h>
 #include <errno.h>
+#include <netdb.h>
 #include <notify.h>
+#include <os/lock.h>
 #include <stdatomic.h>
 #include <sys/socket.h>
 #import "app.h"
 #import "http.h"
 
 extern const char *nwi_state_get_notify_key(void);
+extern int connect_nocancel(int fd, const struct sockaddr *to, socklen_t length) __asm("_connect$NOCANCEL");   // .NET's
+extern const char *dyld_image_path_containing_address(const void *address);
 extern int proc_pidinfo(int pid, int flavor, uint64_t arg, void *buffer, int size);
 // <net/route.h> and <sys/proc_info.h>, which the iOS SDK doesn't have
 typedef struct {
@@ -105,20 +109,78 @@ static BOOL Offline(void) {
 static BOOL IsRefused(const struct sockaddr *to) {
   return to && IsOutside(to) && (Offline() || (SRNetworkReplays() && !SRNetworkAddsToReplay()));
 }
+
+// Where the app's own sockets went, not those of the system's libraries.
+static struct sockaddr_storage gPeers[16];
+static int gPeerCount;
+static os_unfair_lock gPeersLock = OS_UNFAIR_LOCK_INIT;
+static void NotePeer(int fd, const struct sockaddr *to, const void *caller) {
+  int type = 0;
+  socklen_t size = sizeof type;
+  size_t length = to->sa_family == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6);
+  if ((to->sa_family != AF_INET && to->sa_family != AF_INET6) || getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &size) || type != SOCK_STREAM) {
+    return;
+  }
+  const char *path = dyld_image_path_containing_address(caller);
+  if (!path || strstr(path, "/RuntimeRoot/")) {
+    return;
+  }
+  os_unfair_lock_lock(&gPeersLock);
+  BOOL known = NO;
+  for (int i = 0; i < gPeerCount; i++) {
+    known = known || !memcmp(&gPeers[i], to, length);
+  }
+  if (!known && gPeerCount < (int)(sizeof gPeers / sizeof *gPeers)) {
+    memcpy(&gPeers[gPeerCount++], to, length);
+  }
+  os_unfair_lock_unlock(&gPeersLock);
+}
+NSArray<NSString *> *SRNetworkPeers(void) {
+  struct sockaddr_storage peers[sizeof gPeers / sizeof *gPeers];
+  os_unfair_lock_lock(&gPeersLock);
+  int count = gPeerCount;
+  memcpy(peers, gPeers, sizeof peers);
+  os_unfair_lock_unlock(&gPeersLock);
+  NSMutableOrderedSet<NSString *> *names = [NSMutableOrderedSet orderedSet];
+  for (int i = 0; i < count; i++) {
+    char host[NI_MAXHOST], port[NI_MAXSERV];
+    if (!getnameinfo((struct sockaddr *)&peers[i], peers[i].ss_len, host, sizeof host, port, sizeof port, NI_NUMERICHOST | NI_NUMERICSERV)) {
+      [names addObject:[NSString stringWithFormat:strchr(host, ':') ? @"[%s]:%s" : @"%s:%s", host, port]];
+    }
+  }
+  return names.array;
+}
+
+static int Connected(int result, int fd, const struct sockaddr *to, const void *caller) {
+  int error = errno;
+  if (to && (!result || error == EINPROGRESS)) {
+    NotePeer(fd, to, caller);
+  }
+  errno = error;
+  return result;
+}
 static int Connect(int fd, const struct sockaddr *to, socklen_t length) {
   if (IsRefused(to)) {
     errno = ENETUNREACH;
     return -1;
   }
-  return connect(fd, to, length);
+  return Connected(connect(fd, to, length), fd, to, __builtin_return_address(0));
 }
-static int ConnectX(int fd, const sa_endpoints_t *ends, sae_associd_t association, unsigned flags, const struct iovec *data,
-                    unsigned count, size_t *sent, sae_connid_t *connection) {
-  if (ends && IsRefused(ends->sae_dstaddr)) {
+static int ConnectNoCancel(int fd, const struct sockaddr *to, socklen_t length) {
+  if (IsRefused(to)) {
     errno = ENETUNREACH;
     return -1;
   }
-  return connectx(fd, ends, association, flags, data, count, sent, connection);
+  return Connected(connect_nocancel(fd, to, length), fd, to, __builtin_return_address(0));
+}
+static int ConnectX(int fd, const sa_endpoints_t *ends, sae_associd_t association, unsigned flags, const struct iovec *data,
+                    unsigned count, size_t *sent, sae_connid_t *connection) {
+  const struct sockaddr *to = ends ? ends->sae_dstaddr : NULL;
+  if (IsRefused(to)) {
+    errno = ENETUNREACH;
+    return -1;
+  }
+  return Connected(connectx(fd, ends, association, flags, data, count, sent, connection), fd, to, __builtin_return_address(0));
 }
 
 static BOOL AsksForRoute(int fd, const RouteMessage *m, size_t length) {
@@ -151,6 +213,7 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
   const void *replacement, *original;
 } interposers[] = {
   { (const void *)Connect, (const void *)connect },
+  { (const void *)ConnectNoCancel, (const void *)connect_nocancel },
   { (const void *)ConnectX, (const void *)connectx },
   { (const void *)Write, (const void *)write },
   { (const void *)RegisterDispatch, (const void *)notify_register_dispatch },

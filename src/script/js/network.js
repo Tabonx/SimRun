@@ -183,7 +183,11 @@ internal.network = {
   api: {
     requests: (pattern = '**') => {
       check();
-      const matches = matcher(pattern);
+      const matches = matcher(pattern), peers = native.network.peers(), { warnings } = internal.run;
+      const unseen = "requests() lists what the app loads with URLSession. Its own sockets, which it can't see, were opened to ";
+      if (peers.length) {
+        internal.run.warnings = [...warnings.filter(w => !w.startsWith(unseen)), unseen + peers.join(', ')];
+      }
       return native.network.requests().filter(r => matches(r.url));
     },
     setOffline: offline => {
