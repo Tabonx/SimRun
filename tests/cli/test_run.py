@@ -110,9 +110,11 @@ class Launching(unittest.TestCase):
         self.failure("launch_failed", 7, "nowhere.app")
 
     def test_an_app_without_a_screen(self):
-        app = shutil.copytree(FAIL_TEST, os.path.join(new_folder("screenless"), "Stickers.app"))
-        subprocess.run(["plutil", "-insert", "LSApplicationLaunchProhibited", "-bool", "YES", os.path.join(app, "Info.plist")], check=True)
-        self.assertIn("has no screen of its own", self.failure("launch_failed", 7, app)["message"])
+        for key, value in ("LSApplicationLaunchProhibited", "true"), ("SBAppTags", '["hidden"]'), ("SBRepresentedBundleIdentifier", '"dev.other"'):
+            with self.subTest(key):
+                app = shutil.copytree(FAIL_TEST, os.path.join(new_folder("screenless"), "Stickers.app"))
+                subprocess.run(["plutil", "-insert", key, "-json", value, os.path.join(app, "Info.plist")], check=True)
+                self.assertIn("has no screen of its own", self.failure("launch_failed", 7, app)["message"])
 
     def test_waited_for_in_vain(self):
         status, reply = launch("--wait-for", "never", "--timeout", "4", FAIL_TEST)
