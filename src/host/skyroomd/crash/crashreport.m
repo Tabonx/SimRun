@@ -29,6 +29,26 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
   return [[lines subarrayWithRange:NSMakeRange(lines.count - MIN(n, lines.count), MIN(n, lines.count))] componentsJoinedByString:@"\n"];
 }
 
+// The exception that ended the app, as the app printed it: macOS's report has neither its reason nor the managed frames of .NET.
+static NSString *Uncaught(NSString *output) {
+  NSString *pattern = @"^(?:.*?(?=\\*\\*\\* Terminating app due to uncaught exception )|Unhandled Exception:\\n|Unhandled exception\\. )"
+                      @"(.+(?:\\n(?!\\*\\*\\* |\\d{4}-\\d\\d-\\d\\d |\\n).*){0,60})";
+  NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionAnchorsMatchLines error:nil];
+  NSTextCheckingResult *last = output ? [re matchesInString:output options:0 range:NSMakeRange(0, output.length)].lastObject : nil;
+  return last ? [output substringWithRange:[last rangeAtIndex:1]] : nil;
+}
+// The first frame whose source is on this Mac: a library's has the path of the machine that built it.
+static NSString *ManagedPlace(NSString *exception) {
+  NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@" in (/.+):line (\\d+)" options:0 error:nil];
+  for (NSTextCheckingResult *m in exception ? [re matchesInString:exception options:0 range:NSMakeRange(0, exception.length)] : @[]) {
+    NSString *file = [exception substringWithRange:[m rangeAtIndex:1]];
+    if ([NSFileManager.defaultManager fileExistsAtPath:file]) {
+      return [NSString stringWithFormat:@"%@:%@", file.lastPathComponent, [exception substringWithRange:[m rangeAtIndex:2]]];
+    }
+  }
+  return nil;
+}
+
 @implementation SRCrash {
   NSMutableArray<dispatch_block_t> *_waiting;
   BOOL _handled;   // macOS dealt with a crash of this name, and there was no report of this one
@@ -78,6 +98,7 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
   NSDate *now = [NSDate date];
   NSDictionary *report = [self findReport:&path], *earlier;
   int status = self.status;
+  NSString *exception = WTERMSIG(status) == SIGABRT ? Uncaught(output) : nil;
   BOOL refused = !report && _handled;
   earlier = refused ? [self reportMarkedSince:now path:&path] : nil;
   if (report) {
@@ -94,6 +115,11 @@ static NSString *LastLines(NSString *s, NSUInteger n) {
         ? [NSString stringWithFormat:@". It %@drops some when several processes crash at once, and it stops at %lu for one executable name, deleted ones included. "
                                      @"Then it writes them again for a copy of the app whose executable has another name",
                                      WTERMSIG(status) == SIGKILL ? @"makes none of a process that another one killed, " : @"", (unsigned long)kMacKeeps] : @""];
+  }
+  if (exception) {
+    why = [NSString stringWithFormat:@"%@\n\n%@", exception, why];
+    details[@"why"] = FirstLine(exception);
+    details[@"where"] = ManagedPlace(exception) ?: details[@"where"];
   }
   details[@"explanation"] = why;
   return [NSString stringWithFormat:@"%@%@ (pid %d) crashed: %s\n%@\n%@", self.title,
@@ -216,6 +242,10 @@ static NSSet<NSNumber *> *ReportWriters(void) {
   return found;
 }
 
+static NSString *FirstLine(NSString *s) {
+  s = [s componentsSeparatedByString:@"\n"].firstObject;
+  return s.length > 300 ? [[s substringToIndex:300] stringByAppendingString:@"…"] : s;
+}
 // The longest of what dyld, Swift or the frameworks said when they ended it, else the kind of bad access. Often nothing.
 static NSString *Gist(NSDictionary *d) {
   NSString *gist = nil;
@@ -224,9 +254,7 @@ static NSString *Gist(NSDictionary *d) {
       gist = line.length > gist.length ? line : gist;
     }
   }
-  gist = [d[@"termination"][@"reasons"] firstObject] ?: gist ?: d[@"exception"][@"subtype"];
-  gist = [gist componentsSeparatedByString:@"\n"].firstObject;
-  return gist.length > 300 ? [[gist substringToIndex:300] stringByAppendingString:@"…"] : gist;
+  return FirstLine([d[@"termination"][@"reasons"] firstObject] ?: gist ?: d[@"exception"][@"subtype"]);
 }
 
 static NSArray<NSDictionary *> *Trace(NSDictionary *d) {

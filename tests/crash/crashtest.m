@@ -16,6 +16,16 @@ __attribute__((noinline)) static void Throw(void) {
   [NSException raise:@"CrashTestException" format:@"thrown on purpose"];
 }
 
+// What .NET prints of an exception that nothing catches, and then Mono of the process.
+static void AbortManaged(const char *prefix, const char *source) {
+  fprintf(stderr, "%sSystem.InvalidOperationException: thrown on purpose\nin two lines\n"
+                  "   at Library.Call() in /_/src/Library.cs:line 7\n   at App.Save() in %s:line 42\n", prefix, source);
+  for (int i = 0; i < 40; i++) {
+    fprintf(stderr, "\t0x%x - what Mono knows of the process\n", i);
+  }
+  abort();
+}
+
 // The kernel kills a process that closes a file that it has guarded against that.
 __attribute__((noinline)) static void CloseGuarded(void) {
   uint64_t guard = 1;
@@ -56,6 +66,12 @@ int main(int argc, char **argv) {
     }
     if ([how isEqualToString:@"throw"]) {
       Throw();
+    }
+    if ([how isEqualToString:@"mono"]) {
+      AbortManaged("Unhandled Exception:\n", argv[0]);
+    }
+    if ([how isEqualToString:@"coreclr"]) {
+      AbortManaged("Unhandled exception. ", argv[0]);
     }
     if ([how isEqualToString:@"guard"]) {
       CloseGuarded();
