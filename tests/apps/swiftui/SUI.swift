@@ -6,6 +6,8 @@ import SwiftUI
                 TabsView()
             } else if UserDefaults.standard.bool(forKey: "feed") {
                 Feed()
+            } else if CommandLine.arguments.contains("-wheels") {
+                Wheels()
             } else if CommandLine.arguments.contains("-sliders") {
                 Sliders()
             } else {
@@ -67,6 +69,34 @@ struct Feed: View {
                 Text("Seen \(seen.count)")
             }
         }
+    }
+}
+// A form with a wheel in it; -wheels shows it.
+@objc(WheelPage) final class WheelPage: NSObject, ObservableObject {
+    static let shared = WheelPage()
+    @Published var dates = false
+    @Published var rows = 6
+    @objc static func show(_ dates: Bool, rows: Int) {
+        shared.dates = dates
+        shared.rows = rows
+    }
+}
+struct Wheels: View {
+    @ObservedObject var page = WheelPage.shared
+    @State var number = 3
+    @State var date = Date(timeIntervalSince1970: 1_000_000_000)
+    var body: some View {
+        Form {
+            Text(verbatim: "\(number) \(Int(date.timeIntervalSince1970))").accessibilityIdentifier("chosen")
+            ForEach(1..<6) { Text("Before \($0)") }
+            if page.dates {
+                DatePicker("Date", selection: $date, displayedComponents: .date).datePickerStyle(.wheel)
+            } else {
+                Picker("Number", selection: $number) { ForEach(0..<100, id: \.self) { Text("Number \($0)") } }.pickerStyle(.wheel)
+            }
+            ForEach(1..<(page.rows + 1), id: \.self) { Text("After \($0)") }
+        }
+        .id("\(page.dates) \(page.rows)")
     }
 }
 // Each kind of slider, and the value it has set; -sliders shows them.

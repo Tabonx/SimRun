@@ -249,8 +249,8 @@ internal.scrollable = () => {
 
 // Scrolls what a finger at (x, y) would to its end. By pages first, each drawn, so that every row of a lazy list appears as
 // it does under a finger, and more is loaded where the app loads it on the way. The last stretch is a real swipe, which
-// leaves the bars as a finger does. Stops before the end once `until`, asked after each page, says so. Resolves to false if
-// the end still moves away, or requests still run there, after `timeout` ms.
+// leaves the bars as a finger does, unless it would turn the wheel of a picker. Stops before the end once `until`, asked
+// after each page, says so. Resolves to false if the end still moves away, or requests still run there, after `timeout` ms.
 internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until } = {}) => {
   const direction = { top: [0, 1], left: [1, 0], bottom: [0, -1], right: [-1, 0] }[edge];
   if (!direction) {
@@ -283,8 +283,12 @@ internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until } 
     await internal.waitForIdle();
     const { left, reserve } = native.ui.scroll(x, y, edge) ?? at;
     if (left > 0 && left <= reserve) {
-      const by = left / 2 + 20;
-      await internal.swipe(x - direction[0] * by, y - direction[1] * by, x + direction[0] * by, y + direction[1] * by, 100);
+      const by = left / 2 + 20, from = [x - direction[0] * by, y - direction[1] * by];
+      if (native.ui.onWheel(...from)) {
+        native.ui.scroll(x, y, edge, true);
+      } else {
+        await internal.swipe(...from, x + direction[0] * by, y + direction[1] * by, 100);
+      }
       await internal.waitForIdle();
     }
   }
