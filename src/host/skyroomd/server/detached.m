@@ -208,7 +208,9 @@ static NSString *LastWords(NSString *log) {
     told = YES;
     NSString *why = r.exitStatus ? LastWords(r.logPath) : nil;
     if (why) {
-      [client finish:SRError(@"launch_failed", @"%@ can't start: %@", r.title, why)];
+      NSMutableDictionary *reply = [SRError(@"launch_failed", @"%@ can't start: %@", r.title, why) mutableCopy];
+      reply[@"lacks"] = [self lacksOf:r];
+      [client finish:reply];
       return;
     }
     NSMutableDictionary *d = [NSMutableDictionary dictionary];

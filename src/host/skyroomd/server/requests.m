@@ -92,7 +92,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       // headless: no window until someone opens it, and pasteboards of its own. pick: what its document pickers choose, with no
       // panel. writable: what it may write if confined. while: a pid, with which it ends.
       // Without detach the message carries the client's stdin, stdout and stderr (SCM_RIGHTS), which the app gets:
-      //   { pid } it has started, { lacks: string } what it runs without, { crash: string } why it crashed, { exit: wait(2) status }.
+      //   { pid } it has started, { pid, lacks: string } what it runs without, { crash: string } why it crashed, { exit: wait(2) status }.
       //   Hanging up before that ends the app.
       // With detach the app outlives the connection and writes to a log:
       //   what `list` says of it, and seconds, once it has drawn, takes scripts, has got `launch` and shows waitFor (a locator, as

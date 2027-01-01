@@ -147,7 +147,11 @@ static int RunHere(NSDictionary *req) {
 
 static int Launched(NSDictionary *app) {
   if (app[@"error"]) {
-    return FailWith(app, nil);
+    int status = FailWith(app, nil);
+    for (NSString *lack in gJSON ? nil : app[@"lacks"]) {
+      fprintf(stderr, "It runs without %s\n", lack.UTF8String);
+    }
+    return status;
   }
   if (gJSON) {
     PrintJSON(AppJSON(app));

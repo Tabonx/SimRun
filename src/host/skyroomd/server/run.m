@@ -56,7 +56,7 @@ static NSArray<NSString *> *FilesOf(NSDictionary *d) {
   r.onMove = ^(SRRequest *moved) {
     NSString *misfits = moved.state == SRRunUsable || moved.state == SRRunEnded ? [self misfitsOf:moved] : nil;
     if (misfits) {
-      [moved.client send:@{ @"lacks": misfits }];
+      [moved.client send:@{ @"pid": @(moved.pid), @"lacks": misfits }];
     }
   };
   SRClaim *other = [self prepare:r];

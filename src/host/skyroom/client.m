@@ -58,9 +58,6 @@ NSString *ErrorText(NSDictionary *error) {
   } else if (error[@"log"]) {
     [s appendFormat:@"\nIts log: %@", error[@"log"]];
   }
-  for (NSString *lack in error[@"lacks"]) {
-    [s appendFormat:@"\nIt runs without %@", lack];
-  }
   return s;
 }
 

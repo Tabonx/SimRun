@@ -1,6 +1,6 @@
 #!/bin/zsh -f
-# check: own-server parts=ios,mac macos=mac
-# check: covers=src/sim/common/hook.h,src/host/skyroom/apps.m,src/host/skyroom/launch.m
+# check: own-server parts=ios,mac macos=mac timeout=180
+# check: covers=src/sim/common/hook.h,src/sim/shims/xctest/daemon.m,src/host/skyroom/apps.m,src/host/skyroom/launch.m
 # check: covers=src/host/skyroomd/server/runs.m,src/host/skyroomd/server/run.m,src/host/skyroomd/server/detached.m,src/host/skyroomd/isolation/
 # `skyroom run` and `skyroom status` tell of methods that a system has lost or changed, and of nothing on one that SkyRoom knows.
 fail() { echo "FAIL $1"; cat $TMP/{out,err} 2> /dev/null; exit 1; }
@@ -10,8 +10,8 @@ known() {
   [[ $(skyroom status --json | plutil -extract misfits json -o - -) == '{}' ]] || fail "status names something ($1)"
   skyroom quit $name -p $PROFILE || fail "quit"
 }
-name=Hello library=$TESTS/misfit.dylib confined=(--sandbox)
-[[ $PART == mac ]] && name=MacTest library=$TESTS/misfit-mac.dylib confined=()   # every macOS app is
+name=Hello library=$TESTS/misfit.dylib confined=(--sandbox) ui=(SUIUITests/testStepperCounts $ROOT/build/xctest/SUI.xctestrun)
+[[ $PART == mac ]] && name=MacTest library=$TESTS/misfit-mac.dylib confined=() ui=(MacUITests/testText $ROOT/build/xctest/mac/MacTest.xctestrun)   # every macOS app is confined
 app=$APPS/$name.app
 known "at first"
 
@@ -39,6 +39,9 @@ MISFIT_CRASH=1 skyroom run --detach --headless -p $PROFILE --insert $library $ap
 (( $(grep -c "^It runs without some of launch/misfit, " $TMP/err) == 1 )) || fail "run --detach of an app that crashes"
 MISFIT_CRASH=1 skyroom run --headless -p $PROFILE --insert $library $app > /dev/null 2> $TMP/err && fail "the app didn't crash here"
 (( $(grep -c "^skyroom: the app runs without some of launch/misfit, " $TMP/err) == 1 )) || fail "run of an app that crashes"
+
+# XCUIApplication launches its app as `skyroom run` does
+skyroom test -p $PROFILE --only $ui > $TMP/out 2>&1 || fail "a UI test"
 
 skyroom stop || fail "stop"
 known "after another start"
