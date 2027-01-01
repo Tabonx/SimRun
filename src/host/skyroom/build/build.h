@@ -11,6 +11,7 @@
 @property (nonatomic, readonly) NSString *directory;
 @property (nonatomic, readonly) NSDictionary<NSString *, id> *messages;   // service.m; nil before a build was recorded
 @property (nonatomic, readonly) NSDictionary<NSString *, id> *request;    // the build, as xcodebuild asked for it
+@property (nonatomic, readonly) NSString *root;                         // the folder of the project or package, nil before a build
 @property (nonatomic, readonly) NSString *products;                     // Build/Products
 @property (nonatomic, readonly) NSArray<NSString *> *inputs;             // the project's files that aren't Swift
 @property (nonatomic, readonly) NSString *database;                     // what the service knows about the build folder

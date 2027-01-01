@@ -394,8 +394,8 @@ def cached():
     duo([f"{setting}=YES" for setting in ("COMPILATION_CACHE_ENABLE_CACHING", "SWIFT_ENABLE_PREFIX_MAPPING", "SWIFT_ENABLE_PROJECT_PREFIX_MAPPING")], everything=False)
 
 
-def skyroom_build(app, what, status=RELOADED, says=r"^Built in [\d.]+ s\.$", arguments=()):
-    result = subprocess.run([SKYROOM, "build", *arguments], cwd=app.project, capture_output=True, text=True, timeout=600)
+def skyroom_build(app, what, status=RELOADED, says=r"^Built in [\d.]+ s\.$", arguments=(), folder=""):
+    result = subprocess.run([SKYROOM, "build", *arguments], cwd=app.project / folder, capture_output=True, text=True, timeout=600)
     said = result.stdout + result.stderr
     check(what, result.returncode == status and re.search(says, said, re.M) is not None, f"exit {result.returncode}, wanted {status} and /{says}/\n{said}")
 
@@ -463,8 +463,79 @@ def build():
     skyroom_build(app, "new scheme", says="with xcodebuild, for xcshareddata is new")
     app.edit("Kit/Package.swift", ("import PackageDescription", "import PackageDescription\n"))
     skyroom_build(app, "package manifest", says="with xcodebuild, for Package.swift changed")
-
     forget(app.project)
+
+    kit = app.project / "Kit"
+    arguments = ["build", "-scheme", "Kit-Package", "-destination", "platform=macOS", "-derivedDataPath", str(WORK / "kit-build"), "CODE_SIGNING_ALLOWED=NO"]
+    forget(kit)
+    skyroom_build(app, "package on its own, first build", says=FIRST_BUILD, arguments=arguments, folder="Kit")
+    app.edit(WORDS, ("good night", "good day"))
+    (kit / ".build").mkdir()
+    app.write("Kit/.build/build.db", "of swift build")
+    skyroom_build(app, "package on its own, an edit", folder="Kit")
+    app.edit(WORDS, ('"good day"', '"good day" + 1'))
+    skyroom_build(app, "package on its own, compile error", FAILED, r"Words.swift:\d+:\d+: error: ", folder="Kit")
+    app.edit(WORDS, ('"good day" + 1', '"good day"'))
+    app.write("Kit/Sources/Words/Extra.swift", "let extra = 1\n")
+    skyroom_build(app, "package on its own, new file", says="with xcodebuild, for Extra.swift is new", folder="Kit")
+    app.edit("Kit/Package.swift", ("import PackageDescription\n\n", "import PackageDescription\n"))
+    skyroom_build(app, "package on its own, manifest", says="with xcodebuild, for Package.swift changed", folder="Kit")
+    app.write("Kit/Package@swift-6.0.swift", (kit / "Package.swift").read_text())
+    skyroom_build(app, "package on its own, manifest for another version of Swift", says="with xcodebuild, for Kit has other manifests", folder="Kit")
+    app.edit("Kit/Package@swift-6.0.swift", ("let package", "let commit = Context.gitInformation?.currentCommit\nlet package"))
+    skyroom_build(app, "package on its own, git in the manifest", says="with xcodebuild, for Package@swift-6.0.swift changed", folder="Kit")
+    skyroom_build(app, "package on its own, git in the manifest: always", says="with xcodebuild, for Package@swift-6.0.swift asks for the state of git", folder="Kit")
+
+    flat, schemes = app.project / "Flat", app.project / "Flat/.swiftpm/xcode/xcshareddata/xcschemes"
+    for folder in flat / "Sub", flat / "Tests", schemes:
+        folder.mkdir(parents=True)
+    app.write("Flat/Package.swift", """// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(name: "Flat", platforms: [.macOS(.v15)], targets: [
+    .target(name: "Flat", path: ".", exclude: ["Tests", "Flat.xctestplan"]), .testTarget(name: "FlatTests", path: "Tests"),
+])
+""")
+    app.write("Flat/Sub/Flat.swift", "public let flat = 1\n")
+    app.write("Flat/Tests/FlatTests.swift", "import Testing\n\n@Test func flat() {}\n")
+    target = '{"containerPath": "container:", "identifier": "FlatTests", "name": "FlatTests"}'
+    app.write("Flat/Flat.xctestplan", '{"configurations": [{"id": "5E2C9C40-7B0A-4B7E-9B66-0F6B7E3A1D11", "name": "One", "options": {"environmentVariableEntries": [{"key": "FLAVOR", "value": "one"}]}}], '
+                                      '"defaultOptions": {}, "testTargets": [{"target": ' + target + '}], "version": 1}')
+    (schemes / "Planned.xcscheme").write_text("""<Scheme version="1.7"><BuildAction><BuildActionEntries><BuildActionEntry buildForTesting="YES">
+<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="FlatTests" BuildableName="FlatTests" BlueprintName="FlatTests" ReferencedContainer="container:"/>
+</BuildActionEntry></BuildActionEntries></BuildAction><TestAction buildConfiguration="Debug"><TestPlans>
+<TestPlanReference reference="container:Flat.xctestplan" default="YES"/></TestPlans></TestAction></Scheme>""")
+    (schemes / "Other.xcscheme").write_text('<Scheme version="1.7"><TestAction><TestPlans><TestPlanReference reference="container:Gone.xctestplan"/></TestPlans></TestAction></Scheme>')
+    skyroom_build(app, "package beside one that was built", 2, "pass xcodebuild's arguments the first time", folder="Flat")
+    forget(kit)
+    arguments = ["build-for-testing", "-scheme", "Planned", "-destination", "platform=macOS", "-derivedDataPath", str(WORK / "flat-build"), "CODE_SIGNING_ALLOWED=NO"]
+    forget(flat)
+    skyroom_build(app, "package with its sources in the root, first build", says=FIRST_BUILD, arguments=arguments, folder="Flat")
+    app.edit("Flat/Sub/Flat.swift", ("flat = 1", "flat = 2"))
+    skyroom_build(app, "package with its sources in the root, an edit", folder="Flat")
+    (flat / "More").mkdir()
+    app.write("Flat/More/More.swift", "public let more = 1\n")
+    skyroom_build(app, "package with its sources in the root, new folder", says="with xcodebuild, for More is new", folder="Flat")
+    app.edit("Flat/Flat.xctestplan", ('"one"', '"two"'))
+    skyroom_build(app, "test plan of a package", says="with xcodebuild, for Flat.xctestplan changed", folder="Flat")
+    runs = [file.read_text() for file in (WORK / "flat-build/Build/Products").glob("*.xctestrun")]
+    check("test plan of a package: what the tests run with", len(runs) == 1 and "<string>two</string>" in runs[0], "\n".join(runs))
+    forget(flat)
+
+    empty = app.project / "Empty"
+    (empty / "Empty.xcodeproj").mkdir(parents=True)
+    settings = {"isa": "XCBuildConfiguration", "name": "Debug", "buildSettings": {}}
+    (empty / "Empty.xcodeproj/project.pbxproj").write_bytes(plistlib.dumps({"archiveVersion": "1", "objectVersion": "56", "rootObject": "P", "objects": {
+        "P": {"isa": "PBXProject", "projectDirPath": "Gone", "mainGroup": "G", "buildConfigurationList": "L", "targets": ["T"]},
+        "G": {"isa": "PBXGroup", "children": [], "sourceTree": "<group>"},
+        "L": {"isa": "XCConfigurationList", "buildConfigurations": ["C"]}, "C": settings,
+        "T": {"isa": "PBXAggregateTarget", "name": "All", "buildPhases": [], "dependencies": [], "buildConfigurationList": "M"},
+        "M": {"isa": "XCConfigurationList", "buildConfigurations": ["D"]}, "D": settings,
+    }}))
+    arguments = ["build", "-scheme", "All", "-derivedDataPath", str(WORK / "empty-build")]
+    forget(empty)
+    skyroom_build(app, "project whose folder is gone", says=FIRST_BUILD, arguments=arguments, folder="Empty")
+    forget(empty)
 
 
 def rebuild():
