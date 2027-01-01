@@ -325,11 +325,14 @@ extension Probe {
 // Drag and drop: rows that go to another place or to the next list, and a label whose drag says how it came along and ended.
 final class Parcel: NSTextField, NSDraggingSource {
   func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { [.copy, .move, .generic] }
-  func draggingSession(_ session: NSDraggingSession, movedTo point: NSPoint) { moves += 1 }
-  func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
-    did("parcel \(operation.rawValue)" + (moves > 1 && window!.frame.contains(point) ? " inside" : ""))
+  func draggingSession(_ session: NSDraggingSession, movedTo point: NSPoint) {
+    moves += 1
+    last = point
   }
-  private var moves = 0
+  func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
+    did("parcel \(operation.rawValue)" + (moves > 1 && point == last && window!.frame.contains(point) ? " inside" : ""))
+  }
+  private var moves = 0, last = NSPoint.zero
   override func mouseDown(with event: NSEvent) {}
   override func mouseDragged(with event: NSEvent) {
     moves = 0

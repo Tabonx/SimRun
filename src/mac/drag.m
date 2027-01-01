@@ -48,6 +48,7 @@ static void *gDrag;
 static End gEnd;
 static void *gContext;
 static uint32_t gOver;     // the window that the pointer is over
+static CGPoint gPlace;     // where it is for the drag, which a click in an alert of the drop no longer moves
 static BOOL gHasButton;    // the app gets nothing of it until it is up
 static int gQueued;
 static __weak NSWindow *gModal;   // as the drag began
@@ -61,7 +62,7 @@ static CGPoint Pointer(void) {
 static OSStatus MouseLocation(void *drag, CGPoint *mouse, CGPoint *pinned) {
   OSStatus status = CoreDragGetMouseLocation(drag, mouse, pinned);
   if (drag == gDrag && mouse) {
-    *mouse = Pointer();
+    *mouse = gPlace;
   }
   return status;
 }
@@ -126,8 +127,10 @@ BOOL SRMacDragIsWaiting(void) {
 }
 void SRMacDragOver(void) {
   uint32_t number = (uint32_t)SRMacWindowUnderPointer().windowNumber;
+  CGPoint place = Pointer();
   Later(^{
-    CGEventRef move = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseDragged, Pointer(), kCGMouseButtonLeft);
+    gPlace = place;
+    CGEventRef move = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseDragged, place, kCGMouseButtonLeft);
     uint32_t modifiers = 0;
     gInput(move, &modifiers, gSource, gDrag);
     CFRelease(move);
@@ -170,6 +173,7 @@ static OSStatus Start(void) {
 static OSStatus StartAsync(void *drag, uint64_t modifiers, uint64_t options, End end, void *context) {
   if (SRMacIsPressed() && !gDrag && gTrack && gComplete && gReceive && gInput) {
     gDrag = drag;
+    gPlace = Pointer();
     gEnd = end;
     gContext = context;
     gHasButton = YES;
