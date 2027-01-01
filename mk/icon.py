@@ -22,7 +22,11 @@ if int(xcode) < 27:
     document.pop("features", None)
     walk(document)
 if kind:
-    document["fill"] = {"linear-gradient": ["display-p3:1.00000,0.72000,0.20000,1.00000", "display-p3:0.93000,0.36000,0.08000,1.00000"]}
+    orange = lambda start, stop: {"linear-gradient": ["display-p3:" + start, "display-p3:" + stop]}
+    document["fill-specializations"] = [
+        {"value": orange("1.00000,0.72000,0.20000,1.00000", "0.93000,0.36000,0.08000,1.00000")},
+        {"appearance": "dark", "value": orange("0.42000,0.20000,0.06000,1.00000", "0.12000,0.05000,0.02000,1.00000")},
+    ]
 with open(output_path, "w") as output_file:
     json.dump(document, output_file, indent=2)
     output_file.write("\n")
