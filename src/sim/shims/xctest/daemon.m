@@ -77,6 +77,9 @@ static SRTarget *TargetForURL(NSURL *url) {
   return nil;
 }
 static SRTarget *TargetWithPID(int pid) {
+  if (pid == 1) {   // XCTest may still ask for it as that when the app has just started it
+    return SpringBoard();
+  }
   @synchronized(Targets()) {
     for (SRTarget *t in Targets().allValues) {
       if (t.pid == pid && t.state != SRNotRunning) {
@@ -526,8 +529,7 @@ static void WithAccessibility(void (^use)(id session)) {
 }
 // With the element that `element` stands for while SpringBoard hasn't been started: that one, once it is.
 static void WithElement(id element, void (^use)(id session, id element, NSError *error)) {
-  BOOL springBoard = [element processIdentifier] == SpringBoard().pid;
-  if (!springBoard) {
+  if (TargetWithPID([element processIdentifier]) != SpringBoard()) {
     WithAccessibility(^(id session) {
       use(session, element, nil);
     });
@@ -1010,7 +1012,7 @@ extern const char *_Block_signature(void *block);
 }
 - (void)fetchMatchesForQuery:(id)query reply:(void (^)(id, NSError *))reply {
   [self wait:^(void (^done)(id, NSError *)) {
-    if (self.pid != SpringBoard().pid) {
+    if (TargetWithPID(self.pid) != SpringBoard()) {
       Ask(self.pid, @{ @"op": @"matches", @"query": query }, done);
       return;
     }

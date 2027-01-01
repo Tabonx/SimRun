@@ -69,12 +69,22 @@ runs() {
   skyroom eval MacTest "objc.send('Probe', 'hang')" > /dev/null
   skyroom quit MacTest > $TMP/out 2>&1 || fail "quit one that hangs"
 
-  start $app || fail "launch once more"
-  skyroom eval MacTest "objc.send('Probe', 'crash')" > /dev/null 2>&1
-  for i in {1..150}; do skyroom crash MacTest > $TMP/out 2>&1 && break; sleep 0.2; done
-  says "crashed: " "skyroom crash"
-  # macOS makes only a few reports at a time (tests/checks/crash.sh)
-  grep -q "macOS wrote no crash report" $TMP/out || says "MacTest.swift" "skyroom crash"
+  # with an executable name of its own, as macOS stops at 25 reports for one; it makes only a few at a time (tests/checks/crash.sh)
+  cp -Rc $app $TMP/MacTest.app && mv $TMP/MacTest.app/Contents/MacOS/{MacTest,MacTest$$} &&
+    plutil -replace CFBundleExecutable -string MacTest$$ $TMP/MacTest.app/Contents/Info.plist &&
+    codesign -s - -f --preserve-metadata=entitlements $TMP/MacTest.app 2> /dev/null || fail "rename the executable"
+  trap 'rm -f ~/Library/Logs/DiagnosticReports/MacTest$$-*.ips(N)' EXIT
+  for (( try = 1; try <= 4; try++ )); do
+    start $TMP/MacTest.app || fail "launch once more"
+    pid=$(skyroom list --json | answer '["apps"][0]["pid"]')
+    skyroom eval MacTest "objc.send('Probe', 'crash')" > /dev/null 2>&1
+    for i in {1..150}; do skyroom crash $pid > $TMP/out 2>&1 && break; sleep 0.2; done
+    grep -q "macOS wrote no crash report" $TMP/out || break
+    made=(~/Library/Logs/DiagnosticReports/MacTest$$-*.ips(N))
+    (( $#made )) && fail "a crash report that is there wasn't found: $made"
+    echo "again: macOS made no crash report"
+  done
+  says "crashed: " "skyroom crash"; says "MacTest.swift" "skyroom crash"
   skyroom eval MacTest 1 > $TMP/out 2>&1; (( $? == 6 )) || fail "status of eval after a crash"
   MACTEST_CRASH=1 start $app; (( $? == 6 )) || fail "status of a crash at launch"
   says "asked to crash at launch" "run"
