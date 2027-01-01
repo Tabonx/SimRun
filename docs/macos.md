@@ -126,7 +126,7 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
 - **What nothing took:** a key, a click, a drag or the wheel that goes through all responders to `noResponderFor:`, a key that a text view
   drops, a drop that nothing takes, and a call that `leave.m` refuses are an error of the action. A click on a text or an image that
   nothing took is only a warning. If something drawn over a button takes the click itself, the script isn't told: SwiftUI draws both in
-  one view, and a web page isn't asked. Nor is it told of a key that a web page has no use for: WebKit hands that back whether the page listens to it or not.
+  one view. Nor is it told of a key that a web page has no use for: WebKit hands that back whether the page listens to it or not.
 
 ## The rest of the Mac
 

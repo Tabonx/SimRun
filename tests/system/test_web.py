@@ -167,6 +167,21 @@ class Page(AppTest):
             await button('Far').tap();
             return hits()"""), "far,small,far,")
 
+    def test_covered(self):
+        problems = self.show("""<div style="height: 1500px"></div><button id=go>Go</button><div style="height: 1500px"></div><input id=code aria-label=Code value=42 readonly>
+            <div id=wall style="position: fixed; inset: 0"><p>We use cookies</p><button id=accept>Accept</button></div>""", """
+            const problem = done => done.then(() => 'none', e => e.message.replace(/^.*?: e\\d+ /, '').replace(/ \\(scrolling.*/, ''));
+            const covered = await problem(button('Go').tap({ timeout: 800 }));
+            await button('Accept').tap();
+            await web.evaluate(() => { wall.style.bottom = 'auto'; scrollTo(0, go.offsetTop - 20); });
+            await button('Go').tap();
+            await web.evaluate(() => { wall.style.pointerEvents = 'none'; scrollTo(0, go.offsetTop - 20); });
+            await button('Go').tap();
+            return [covered, await problem(app.getByRole('textbox', { name: 'Code' }).fill('1', { timeout: 800 })), await hits()].join('\\n')""")
+        self.assertRegex(problems, r'''^button "Go" #go is covered by <div#wall> with e\d+ button "Accept" #accept, app.getByTestId\('accept'\)
+textbox "Code" value="42" #code is read-only
+accept,go,go,code,$''')
+
     def test_ref_stays_with_its_node(self):
         kept = self.show("<button>Delete</button><button id=go>Go on</button>", """
             const refs = async () => Promise.all((await app.getByRole('button').all()).map(async b => (await b.info()).ref));

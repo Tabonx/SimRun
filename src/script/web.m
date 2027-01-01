@@ -126,6 +126,23 @@ static id WebViewIn(id<SRView> view) {
 void SRInstallWebBindings(JSValue *native, NSArray *(^views)(void)) {
   JSValue *web = [SRJSValueClass() valueWithNewObjectInContext:native.context];
   native[@"web"] = web;
+  // ask(view, call, reply): what webpage.js answers to the call in the web view with that ref; nothing if it doesn't within a second
+  web[@"ask"] = ^(NSString *view, NSString *call, JSValue *reply) {
+    void (^inScript)(dispatch_block_t) = SRScriptScope();
+    __block BOOL over = NO;
+    void (^answer)(NSDictionary *) = ^(NSDictionary *found) {
+      if (!over) {
+        over = YES;
+        inScript(^{
+          [reply callWithArguments:found ? @[ found ] : @[]];
+        });
+      }
+    };
+    Ask(SRElementFor(view), call, answer);
+    SRScriptAfterReal(1000, ^{
+      answer(nil);
+    });
+  };
   // run(source, args, reply): reply(value, error); error "no web view" when there is none
   web[@"run"] = ^(NSString *source, JSValue *args, JSValue *reply) {
     void (^inScript)(dispatch_block_t) = SRScriptScope();
