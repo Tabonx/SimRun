@@ -387,8 +387,10 @@ static bool SleepsVirtually(const void *caller, double ns) {
   Dl_info a, b;
   return dladdr(caller, &a) && dladdr(foundation, &b) && a.dli_fbase == b.dli_fbase;
 }
+// Foundation sleeps again for what is left, be it less than a nanosecond, until its time has come: so for a tick at least.
 static void Sleep(uint64_t due, const void *caller) {
-  WaitUntilDue(dispatch_semaphore_create(0), due, caller);
+  uint64_t least = SRImageOf(caller) == SRImageApp ? 0 : SRVirtualNow() + 1;
+  WaitUntilDue(dispatch_semaphore_create(0), MAX(due, least), caller);
 }
 static int NanoSleep(const struct timespec *time, struct timespec *left) {
   double ns = time ? time->tv_sec * 1e9 + time->tv_nsec : 0;
