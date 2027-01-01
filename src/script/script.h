@@ -73,9 +73,11 @@ id SRElementFor(NSString *ref);
 BOOL SRMoveRef(id from, id to);
 NSString *SRRefInRow(id element, NSString *row);
 BOOL SRAdoptRef(NSString *ref, NSString *old);
-// What a list shows in one of its views, until it asks for that view to show another row in it. SRWatchReuse: by these methods of its class.
+// What a list shows in one of its views, until it asks for that view to show another row in it, by the methods of its class that SRWatchReuse
+// gets. It uses the same ones to fill a row anew, in the method that SRWatchRefills gets, which may be missing.
 NSString *SRRowOf(id view);
 void SRWatchReuse(NSString *list, NSArray<NSString *> *methods);
+void SRWatchRefills(NSString *list, NSString *method);
 
 // inspect.m: a message about the layer tree (protocol.h SR_MSG_INSPECT_*), or NO; and a change to one of its layers, on the main thread:
 // why it can't be made, or nil.

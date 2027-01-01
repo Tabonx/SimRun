@@ -90,6 +90,19 @@ bundles, a timer applies them 0.5 s after the last, and 189 of 410 categories co
 - **Web pages:** the tree is in WebKit's process, where only the system's clients reach it. `webpage.js` runs in the page instead,
   in a content world of its own, in iOS and macOS apps alike (`src/script/web.m`).
 
+### Refs in a list
+
+A list shows another row with the same cell, so a ref also belongs to its row (`gRow` in `ax.m`):
+
+- **A cell is another row** once the list has asked for it again. `SRWatchReuse` notices that in the methods that apps call for a cell.
+- **`reconfigureItems`** asks for the same cell to fill it anew. With a diffable data source that is the same row, which
+  stays (`SRWatchRefills`). Any other data source is asked by place, where another row can be.
+- **After `reloadData`, or back from off screen,** the refs of a row are new, also if it is the same one. Two rows can say the same, so
+  what a cell shows doesn't tell. A new ref costs a snapshot, a wrong one taps another row.
+- **A table's cell** hands out the elements in it without the views around them, so a list in a row is found from the element.
+- **One that SwiftUI made anew,** in the same row or outside of a list, takes a ref over if no other element is or was like it. In a
+  plain stack nothing tells that the one in place of the other is another row.
+
 ### Where a tap goes
 
 SwiftUI merges a card and the button on it into one element. `tap()`, like a finger and XCUITest, taps its middle (`axtap.m`),

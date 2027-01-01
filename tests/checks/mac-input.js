@@ -297,7 +297,7 @@ await fails(() => input.resize({}), /takes \{ width, height \}/);
 const { ref } = await canvas.info();
 await app.press('Meta+w');
 await expect(input).toHaveCount(0);
-await fails(() => app.ref(ref).tap(soon), /no element matches/);
+await fails(() => app.ref(ref).tap(soon), /is gone/);
 
 // ---- the controls
 await open('openWindow:', 'controls');

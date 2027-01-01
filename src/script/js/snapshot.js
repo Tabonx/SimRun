@@ -11,7 +11,7 @@
 // Elements come in reading order, inside the semantic containers they are in (navigation bar, tab bar, toolbar, list,
 // table, landmark, labelled group, web view, alert, sheet). Below an element merged from several are the others of them that can be
 // tapped (here e4 marks the task, e5 opens it). A ref names the same element in later snapshots; an element that
-// replaces one that is gone and looks the same (SwiftUI rebuilding a view, a page opened again) takes over its ref.
+// replaces one that is gone (SwiftUI rebuilding a view, a page opened again) takes over its ref if nothing else looks like it.
 //
 // In a macOS app the outermost containers are its windows, and what is in a row of a list or a table is below it.
 
@@ -22,9 +22,8 @@ const signature = e => `${looks(e)}\0${e.row ?? ''}`;   // a row, what is in it,
 const windowOf = e => e.groups?.[0]?.window;
 const isOnPage = e => e.groups.some(g => g.kind === 'webView');
 const kin = e => e.id && `${e.role}\0${e.id}\0${e.row ?? ''}`;   // looks different but has the same identifier: "Mark as (not) done"
-internal.signatureOf = ref => seen.has(ref) ? signature(seen.get(ref)) : undefined;
-internal.roleOf = ref => seen.get(ref)?.role;
-Object.assign(internal, { looks, signature, windowOf, isOnPage });
+internal.lastSeen = ref => seen.get(ref);
+Object.assign(internal, { looks, windowOf, isOnPage });
 
 // Before the first look at the elements: turn on UIKit's accessibility support (axload.m). SwiftUI finishes its elements
 // in a turn of the run loop after it is first asked for them, so the first look is over once two looks in a row, a frame
@@ -66,20 +65,23 @@ internal.withParts = elements => elements.flatMap(e => [e, ...(e.parts ?? [])]);
 // An element doesn't take over the ref of one in another window that is still open.
 const takeOverRefs = fresh => {
   const old = new Map(), open = new Set(native.ax.open?.());
+  const remade = Boolean(native.ax.open);   // AppKit makes the same ones anew for each look, in the same order; UIKit's can be others
   const free = (ref, e) => seen.get(ref).window === windowOf(e) || !open.has(seen.get(ref).window);
   for (const [ref, e] of seen) {
     for (const key of [signature(e), kin(e)]) {
       if (key) {
-        old.set(key, [...(old.get(key) ?? []), ref]);
+        old.has(key) ? old.get(key).push(ref) : old.set(key, [ref]);
       }
     }
   }
   for (const key of [signature, kin]) {
+    const alike = Map.groupBy(fresh, key);
     for (const e of fresh) {
-      const ref = !seen.has(e.ref) && (e.name || e.id) && old.get(key(e))?.find(ref => free(ref, e) && native.ax.adopt(e.ref, ref));
-      if (ref) {
-        e.ref = ref;
+      const refs = (e.name || e.id) && !seen.has(e.ref) && old.get(key(e)) || [];
+      if (!remade && (refs.length > 1 || alike.get(key(e)).length > 1)) {
+        continue;   // which of them is it?
       }
+      e.ref = refs.find(ref => free(ref, e) && native.ax.adopt(e.ref, ref)) ?? e.ref;
     }
   }
 };

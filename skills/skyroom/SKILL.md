@@ -61,14 +61,15 @@ e41 button "Mark as done, Buy milk" #todo.3
 ```
 
 These are the accessibility elements on screen, in reading order: ref, role, name (what VoiceOver reads), value,
-`#identifier` and states. `selected` is a state (`toBeSelected()`), not a value. An element keeps its ref in later snapshots.
+`#identifier` and states. `selected` is a state (`toBeSelected()`), not a value. Refs last, but a
+list's row has new ones once it scrolls away or the list is reloaded.
 
 - **What is indented under a line** is inside it: `app.getByRole("dialog").getByRole("button", { name: "OK" })`. Under an element of an
   iOS app only this finds it, or `app.ref("e42")`.
 - **An alert, sheet or menu** hides what is behind it. `app.press("Escape")` closes a menu or a popover.
 - **Off screen** is no obstacle: actions scroll to their element. A far row of a long list may not exist yet:
   `await app.scrollTo(app.getByText("Row 90"))`.
-- **`app.snapshot({ diff: true })`** prints only what changed since the last one, for a long screen you still have.
+- **`app.snapshot({ diff: true })`** prints only what changed since the last one, for a long screen.
 
 ## Acting
 
@@ -82,13 +83,13 @@ and a SwiftUI button's often includes its subtitle.
 - **Sliders, ratings, picker wheels:** `fill("9")`, with a value as the snapshot shows it.
 - **Switches:** `check()`, `uncheck()`. A stepper is two buttons ("Count: 3, Increment").
 - **Back:** `app.getByTestId("BackButton").tap()`, whatever its name is.
-- **Points:** `app.tap(x, y)`, `app.swipe(x0, y0, x1, y1)`; swipe up to scroll down. `app.scrollToEnd()` goes to the end.
+- **Points:** `app.tap(x, y)`, `app.swipe(x0, y0, x1, y1)`; swipe up to scroll down. Also `app.scrollToEnd()`.
 - **Check** with `await expect(locator).toBeVisible()`, `.toHaveText(…)`, `.toHaveValue("on")`, `.toHaveCount(2)`. They wait too.
   Other values: `await expect.poll(() => app.getByRole("row").count()).toBeGreaterThan(3)`, not a loop with `sleep`.
 - **Playwright's names work** (`page`, `click`, `inputValue`), but there is no CSS.
 
 A script is the body of an async function: `await` each call, and `return` a value unless the script is one expression.
-Quote longer ones as a heredoc (`skyroom eval MyApp <<'EOF'`) or use `-f flow.js`.
+Quote longer ones as a heredoc (`<<'EOF'`) or use `-f flow.js`.
 
 ## When it fails
 

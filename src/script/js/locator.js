@@ -40,7 +40,7 @@ const lines = (found, most = 8) => found.slice(0, most).map(e => `\n  - ${intern
   (found.length > most ? `\n  … and ${found.length - most} more` : '');
 
 class Locator {
-  // select(elements) -> the matching elements, in reading order. query: what was asked for ({ role, text, id }), to
+  // select(elements) -> the matching elements, in reading order. query: what was asked for ({ role, text, id, ref }), to
   // suggest near matches when nothing matches, and the locator it looks inside, if any: { outer }. own(elements): what
   // it selects among these themselves, without looking inside that one.
   constructor(description, select, query = {}, own = select) {
@@ -240,7 +240,7 @@ class Locator {
   // where a touch gets to it (axtap.m); with front, its window is in front; ref: the one it named before
   async _one(action, { timeout: given, visible = true, enabled = true, stable = true, reach = false, front = reach, ref } = {}) {
     const timeout = given ?? defaults.timeout;
-    let scrolls = 0, lastFrame, coveredSince, raised = ref, place;
+    let scrolls = 0, lastFrame, coveredSince, goneSince, raised = ref, place;
     const scroll = async e => {
       if (scrolls < 3 && native.ax.scrollIntoView(e.ref, scrolls > 0)) {
         scrolls++;
@@ -265,8 +265,11 @@ class Locator {
       }
       coveredSince = undefined;
       if (!found.length) {
-        return { done: false, elements };
+        goneSince ??= native.clock.uptime();   // a moment, as SwiftUI can be making it anew
+        const gone = given === undefined && this._isOfGoneRef(elements) && native.clock.uptime() - goneSince > 500;
+        return { done: gone, elements, error: gone && new Error(`${action}: ${this._missing(elements)}`) };
       }
+      goneSince = undefined;
       if (found.length > 1) {
         return { done: true, error: this._strictError(action, found) };
       }
@@ -362,9 +365,18 @@ class Locator {
                      `or use app.ref():${lines(found)}`);
   }
 
+  _isOfGoneRef(elements) {
+    const { ref, outer } = this._query;
+    return ref ? !internal.withParts(elements).some(e => e.ref === ref) : outer?._isOfGoneRef(elements);
+  }
+
   // Which link of a chain matches nothing, and what is like it where it was looked for.
   _missing(elements) {
-    const { outer } = this._query;
+    const { outer, ref, was } = this._query;
+    if (ref && this._isOfGoneRef(elements)) {
+      return `${was} is gone: it left the screen, or a list or a web page made it anew. app.snapshot() has the new refs. ` +
+        this._instead(elements, 'on screen');
+    }
     if (!outer) {
       return this._within(elements) ?? `no element matches${this._suggestions(elements)}`;
     }
@@ -452,20 +464,14 @@ internal.locators = {
   getByTestId(id) {
     return new Locator(`getByTestId(${show(id)})`, els => els.filter(e => !e.container && (id instanceof RegExp ? new RegExp(id).test(e.id) : e.id === id)), { id });
   },
-  // ref("e4"): the element a snapshot showed with that ref; if it has been replaced, the one that looks the same
+  // ref("e4"): the element a snapshot showed with that ref, or the one that took it over
   ref(ref) {
-    if (!internal.signatureOf(ref)) {
+    const was = internal.lastSeen(ref);
+    if (!was) {
       throw new Error(`ref: no element has had ref ${show(ref)}; refs come from app.snapshot()`);
     }
-    return new Locator(`ref(${show(ref)})`, elements => {
-      const els = internal.withParts(elements);
-      const same = els.filter(e => e.ref === ref);
-      if (same.length) {
-        return same;
-      }
-      const sig = internal.signatureOf(ref);
-      return els.filter(e => internal.signature(e) === sig);
-    }, { role: internal.roleOf(ref) });
+    return new Locator(`ref(${show(ref)})`, elements => internal.withParts(elements).filter(e => e.ref === ref),
+      { role: was.role, ref, was: internal.describe({ ...was, ref, visible: true }) });
   },
 };
 

@@ -324,7 +324,7 @@ const refsOf = async row => [await refOf(row), await refOf(row.getByRole('button
 const allOf = async locator => Promise.all((await locator.all()).map(refOf));
 const areGone = async refs => {
   for (const ref of refs) {
-    await throwsMatching(() => app.ref(ref).tap({ timeout: 100 }), /no element/);
+    await throwsMatching(() => app.ref(ref).tap({ timeout: 100 }), /is gone/);
   }
 };
 const filter = app.getByRole('textbox', { name: 'Filter' }), only = async n => {
