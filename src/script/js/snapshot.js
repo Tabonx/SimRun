@@ -271,5 +271,5 @@ internal.afterScript = async printed => {
     return internal.snapshot();
   }
   const text = await internal.snapshot({ all: whole.all, diff: true });
-  return whole ? text : text === '(no change)' ? undefined : `(what has changed since the snapshot above)\n${text}`;
+  return whole ? text : text === '(no change)' ? undefined : `(what has changed since the snapshot that the script printed)\n${text}`;
 };

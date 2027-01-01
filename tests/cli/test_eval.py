@@ -68,6 +68,14 @@ class Scripts(unittest.TestCase):
                 self.assertNotIn("can't be stopped", reply["error"]["message"])
                 self.assertLess(time.time() - start, 6)
 
+    def test_a_failure_is_told_below_the_snapshot(self):
+        for script, error in (("console.log('so far'); throw new Error('wrong')", "Error: wrong\n    at script.js:1:39"),
+                              ("await sleep(1e6)", "The script timed out after 1 s\n    waiting for sleep at script.js:1:12")):
+            with self.subTest(script):
+                run = subprocess.run([SANDBOX, "eval", "FailTest", "--snapshot", "--timeout", "1", script], stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, text=True, timeout=60)
+                self.assertRegex(run.stdout, rf'Snapshot after the script failed:\ne\d+ text "Still here"\n{re.escape(error)}\n$')
+
     def test_stops_with_its_client(self):
         client = subprocess.Popen([SANDBOX, "eval", "FailTest", "globalThis.n = 0; while (true) { n++; await sleep(10) }"])
         time.sleep(1)

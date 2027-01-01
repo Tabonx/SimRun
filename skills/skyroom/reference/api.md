@@ -13,13 +13,13 @@ skyroom eval <pid | app> [-p <profile>] [--snapshot] [--timeout <s>] [--json] [<
 - **What it prints:** `console.log`, `console.info`, `console.warn` and `console.error` print as they happen. The
   script's value comes next: strings as they are, anything else as JSON. A script of several statements has the
   value it returns; a last `app.snapshot()` needs no `return`. With `--snapshot`, the screen follows as
-  text once the UI has settled, under the heading "Snapshot after the script:". If the script
-  has printed its last snapshot itself, only what has changed since follows, or nothing.
+  text once the UI has settled, under the heading "Snapshot after the script:", or "Snapshot after the script failed:". If the
+  script has printed its last snapshot itself, only what has changed since follows, or nothing.
 - **With `--json`:** one object with `value`, `console`, `warnings`, `snapshot` and, if it failed, `error`.
 - **Time limit:** `--timeout` seconds, 60 by default, 0 for none. A script that runs 10 s without an `await` is stopped
   sooner, as the app stands still meanwhile. The app goes on after either.
 - **Exit status:** 0 when the script finishes, 1 when it throws, 5 when it ran out of time, 6 when the app exited. The
-  error and its `script.js:line:col` go to stderr, and so do warnings about calls you didn't `await`.
+  error and its `script.js:line:col` go to stderr, below the snapshot, and so do warnings about calls you didn't `await`.
 
 ## Snapshots
 

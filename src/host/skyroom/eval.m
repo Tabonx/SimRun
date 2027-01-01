@@ -69,7 +69,7 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
       fprintf(stderr, "warning: %s\n", w.UTF8String);
     }
   }
-  __block NSString *screen = nil;   // printed after the outcome
+  __block NSString *screen = nil;
   NSDictionary *last = Ask(req, NO, timeout > 0 ? timeout + 30 : 0, ^(NSDictionary *msg) {
     screen = msg[@"snapshot"] ?: screen;
     if (msg[@"log"]) {
@@ -103,6 +103,11 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
     Print(value);
     printed = YES;
   }
+  if (screen) {
+    NSString *heading = last[@"exception"] ? @"Snapshot after the script failed:" : @"Snapshot after the script:";
+    Print(printed ? [@"\n" stringByAppendingString:heading] : heading);
+    Print(screen);
+  }
   fflush(stdout);
   for (NSString *w in warnings) {
     fprintf(stderr, "warning: %s\n", w.UTF8String);
@@ -110,7 +115,6 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (last[@"exception"]) {
     fprintf(stderr, "%s\n", [last[@"exception"] UTF8String]);
     status = [last[@"code"] isEqual:@"timeout"] ? kTimedOut : kFailed;
-    printed = YES;
   } else if (!value) {
     status = FailWith(last, nil);
   }
@@ -120,11 +124,6 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
     fprintf(stderr, "recorded %d frames in %.2f s: %s\n", [recording[@"frames"] intValue], [recording[@"seconds"] doubleValue],
             [[[NSArray arrayWithObjects:recording[@"video"] ?: recording[@"sheet"], recording[@"video"] ? recording[@"sheet"] : nil, nil]
                 componentsJoinedByString:@", "] UTF8String]);
-  }
-  fflush(stderr);
-  if (screen) {
-    Print(printed ? @"\nSnapshot after the script:" : @"Snapshot after the script:");
-    Print(screen);
   }
   return status;
 }
