@@ -31,6 +31,21 @@ class ScriptsTest(TwoScriptsTest):
                 self.assertEqual((done.returncode, done.stdout + done.stderr), (status, said))
                 self.assertEqual(other.communicate(), ("done\n", ""))
 
+    def test_a_failure_tells_what_had_reached_the_app(self):
+        script = """await app.getByRole('textbox', { name: 'Password' }).fill('hunter2');
+            await app.getByRole('checkbox', { name: 'Gift' }).click({ modifiers: ['Shift'] });
+            await app.getByRole('slider', { name: 'Volume' }).fill('50');
+            await app.getByText('Nope').click({ timeout: 100 })"""
+        done = skyroom("eval", *APP, script)
+        self.assertEqual(done.returncode, 1)
+        self.assertRegex(done.stderr, r"\nAlready sent to the app: getByRole\('textbox', { name: 'Password' }\)\.fill\(…\); "
+                                      r"getByRole\('checkbox', { name: 'Gift' }\)\.tap\({ modifiers: \['Shift'\] }\); getByRole\('slider', { name: 'Volume' }\)\.fill\(…\)\n$")
+
+    def test_an_action_that_nothing_came_of_had_reached_the_app(self):
+        self.open("Covered", "'openWindow:', 'covered'")
+        done = skyroom("eval", *APP, "await app.getByRole('checkbox', { name: 'Cover' }).check(); await app.getByRole('button', { name: 'Below' }).tap()")
+        self.assertRegex(done.stderr, r"(?s)nothing in the app takes the click.*Already sent to the app: .*'Cover' }\)\.tap\(\); .*'Below' }\)\.tap\(\)\n$")
+
     def test_the_mouse_stays_down_when_another_script_is_stopped(self):
         other = self.beside("""const volume = app.getByRole('slider', { name: 'Volume' });
             await volume.fill('0');

@@ -17,6 +17,7 @@
 - (void)cancel:(NSString *)reason;
 // What the script asked for, by the "id" of the "ask" output (protocol.h SR_SCRIPT_ASK): { path }, { texts } or { error }.
 - (void)answer:(id)ident with:(NSDictionary *)what;
+@property (readonly) NSDictionary *sent;     // once its outcome is known: its actions that reached the app, { count, last }, or nil
 @property (atomic, readonly) BOOL running;   // its outcome isn't known yet
 @end
 

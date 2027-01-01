@@ -87,6 +87,7 @@ internal.adjust = async (locator, element, wanted, timeout) => {
     fail(`can't be ${internal.formatJSON(wanted)}. ${values()}`);
   }
   if (left !== 0) {
+    internal.sent(`${locator}.fill(…)`);
     await (left && slides ? slide : step)(look, deadline);
   }
   if ((await internal.poll(async () => ({ done: (await look()).left === 0 }), 500)).done) {

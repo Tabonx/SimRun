@@ -59,6 +59,7 @@ static const double kMaxSliceMS = 10000;
 - (void)perform:(void (^)(void))body;
 - (BOOL)shouldStop;
 - (void)ask:(NSDictionary *)what then:(JSValue *)done;
+- (void)sent:(NSString *)action took:(BOOL)took;
 @end
 
 void (^SRScriptScope(void))(dispatch_block_t body) {
@@ -177,6 +178,9 @@ static JSContext *SRContext(void) {
   native[@"ask"] = ^(NSDictionary *what, JSValue *done) {
     [gScript ask:what then:done];
   };
+  native[@"sent"] = ^(NSString *action, BOOL took) {
+    [gScript sent:action took:took];
+  };
   SRInstallPlatformBindings(native);
   for (size_t i = 0; i < sizeof kModules / sizeof *kModules; i++) {
     NSString *body = [[NSString alloc] initWithBytes:kModules[i].source length:*kModules[i].length encoding:NSUTF8StringEncoding];
@@ -236,6 +240,11 @@ static JSContext *SRContext(void) {
   NSMutableDictionary *ask = [what mutableCopy];
   ask[@"id"] = @(_asked.count - 1);
   _emit(SR_SCRIPT_ASK, [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:ask options:0 error:nil] encoding:NSUTF8StringEncoding]);
+}
+- (void)sent:(NSString *)action took:(BOOL)took {
+  if (!_ended) {
+    _emit(took ? SR_SCRIPT_SENT : SR_SCRIPT_UNSENT, action);
+  }
 }
 - (void)answer:(NSString *)json {
   NSDictionary *answer = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];

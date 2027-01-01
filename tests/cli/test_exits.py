@@ -14,14 +14,25 @@ class Exits(unittest.TestCase):
     def test_crash_in_a_script(self):
         launch(FAIL_TEST)
         crash = "objc.send('FailTest', 'abort')"
-        status, reply = skyroom_json("eval", "FailTest", crash)
+        status, reply = skyroom_json("eval", "FailTest", "await app.tap(1, 2); " + crash)
         self.assertEqual((status, reply["error"]["code"]), (6, "app_exited"), reply)
+        self.assertEqual(reply["sent"], {"count": 1, "last": ["app.tap(1, 2)"]})
         self.assertIn("SRSend", "\n".join(reply["error"]["exit"]["backtrace"]))
         for command in ("eval", "screenshot"):   # says why it is no longer there
             args = [command, "FailTest"] + (["1"] if command == "eval" else [])
             self.assertEqual(skyroom_json(*args)[0], 6)
         status, reply = skyroom_json("logs", "FailTest", "-n", "5")
         self.assertEqual((status, len(reply["lines"]), reply["exit"]["signal"]), (0, 5, "SIGABRT"))
+
+    def test_crash_in_what_takes_the_text(self):
+        for action in ("fill", "type"):
+            with self.subTest(action):
+                launch(FAIL_TEST)
+                field = ("const f = objc.send(objc.send('UITextField', 'alloc'), 'init'); objc.send(f, 'setFrame:', { x: 20, y: 300, width: 200, height: 40 });"
+                         "objc.send(f, 'setAccessibilityIdentifier:', 'field'); objc.send(f, 'addTarget:action:forControlEvents:', objc.class('FailTest'), 'abort', 1 << 17);"
+                         "objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'addSubview:', f);")
+                status, reply = skyroom_json("eval", "FailTest", f"{field} await app.getByTestId('field').{action}('abc')")
+                self.assertEqual((status, reply["sent"]["last"]), (6, [f"getByTestId('field').{action}(…)"]), reply)
 
     def test_says_that_an_app_killed_just_before_has_gone(self):
         for _ in range(3):

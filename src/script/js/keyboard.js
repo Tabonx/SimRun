@@ -18,8 +18,8 @@ for (let i = 1; i <= 12; i++) {
 }
 const modifiers = internal.modifiers = { Shift: 0xe1, Control: 0xe0, Alt: 0xe2, Option: 0xe2, Meta: 0xe3, Command: 0xe3, ControlOrMeta: 0xe3 };
 
-// press("Meta+A"): the modifiers down, the key down and up, the modifiers up.
-internal.press = spec => {
+// press("Meta+A"): the modifiers down, the key down and up, the modifiers up. `on`: what the script pressed it on.
+internal.press = (spec, on) => {
   const parts = String(spec).split('+');
   const keyName = parts.pop() || '+';
   const mods = parts.map(m => {
@@ -32,6 +32,8 @@ internal.press = spec => {
   if (key === undefined) {
     throw new Error(`press: unknown key "${keyName}" (keys are named like Enter, Tab, ArrowDown, a, 1, F1)`);
   }
+  const types = /^(.|Space)$/.test(keyName) && !mods.includes(modifiers.Meta) && !mods.includes(modifiers.Control);
+  internal.sent(on && `${on}.press(${types ? '…' : internal.formatJSON(spec)})`);
   for (const m of mods) {
     native.ui.key(m, true);
   }
@@ -47,21 +49,24 @@ internal.press = spec => {
 // at once. type commits one character at a time, as typed, with Enter and Tab as keys; fill replaces all the text.
 const keysHandled = internal.keysHandled = () => new Promise(resolve => native.ui.afterKeys(resolve));
 const noFocus = action => new Error(`${action}: no text input has keyboard focus`);
-internal.type = async (action, text) => {
-  for (const part of String(text).split(/([\n\t])/)) {
+internal.type = async (action, text, what) => {
+  for (const part of String(text).split(/([\n\t])/).filter(Boolean)) {
     if (part === '\n' || part === '\t') {
+      internal.sent(what);
       internal.press(part === '\n' ? 'Enter' : 'Tab');
-    } else if (part) {
+    } else {
       await keysHandled();
-      if (!native.ui.type(part)) {
+      const [{ segment: first }] = new Intl.Segmenter().segment(part), rest = part.slice(first.length);   // an app can move the focus on after any
+      if (!internal.sending(what, () => native.ui.type(first)) || (rest && !native.ui.type(rest))) {
         throw noFocus(action);
       }
     }
+    what = undefined;
   }
 };
-internal.fill = async (action, text) => {
+internal.fill = async (action, text, what) => {
   await keysHandled();
-  if (!native.ui.fill(String(text))) {
+  if (!internal.sending(what, () => native.ui.fill(String(text)))) {
     throw noFocus(action);
   }
 };

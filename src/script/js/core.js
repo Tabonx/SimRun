@@ -212,12 +212,34 @@ const touchable = async (x, y, pulls = false) => {
   }
 };
 
+// Notes that an action has reached the app, to be told if the script fails: whoever runs it again would repeat it. `what` is the call as
+// the script has it, but never the text typed, which may be a password: that is "(…)", once for all that is typed in a row, as its count
+// would tell the length. Nothing for what a second run doesn't repeat, such as a scroll. Tells whether it is a new one.
+internal.sent = what => {
+  const { run } = internal, isNew = !!what && !(what === run.sent && what.endsWith('(…)'));
+  if (isNew) {
+    run.sent = what;
+    native.sent(what, true);
+  }
+  return isNew;
+};
+// The same for act(), which tells whether the app took it, and in which the app can crash or hang.
+internal.sending = (what, act) => {
+  const isNew = internal.sent(what), took = act();
+  if (isNew && !took) {
+    internal.run.sent = undefined;
+    native.sent(what, false);
+  }
+  return took;
+};
+
 // A tap at scene points: finger down, up `hold` ms later. Tells whether SpringBoard took it.
-internal.tapAt = async (x, y, hold = 50) => {
+internal.tapAt = async (x, y, hold = 50, { what } = {}) => {
   points(x, y);
   await touchable(x, y);
   const springBoards = native.ui.springBoardIsAt(x, y);
   internal.stir();
+  internal.sent(what);
   native.ui.touch(0, 1, x, y);
   await sleep(hold);
   native.ui.touch(0, 3, x, y);
@@ -226,11 +248,12 @@ internal.tapAt = async (x, y, hold = 50) => {
 
 // A drag from (x0, y0) to (x1, y1) over `duration` ms. After a press of `hold` ms it leaves fast, before a context menu
 // opens, and arrives slowly, for what it carries to follow.
-internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 0) => {
+internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 0, what) => {
   points(x0, y0, x1, y1);
   await touchable(x0, y0, y1 - y0 > Math.abs(x1 - x0));
   internal.stir();
   const steps = Math.max(2, Math.round(duration / 16));
+  internal.sent(what);
   native.ui.touch(0, 1, x0, y0);
   await (hold && sleep(hold));
   for (let i = 1; i <= steps; i++) {

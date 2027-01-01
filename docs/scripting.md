@@ -10,6 +10,8 @@ that is in `src/mac`, as [macos.md](macos.md#looking-at-the-app) describes.
   frame with `--headless`.
 - The server sends the source over Mach (`SR_MSG_SCRIPT_EVAL`) with a send right to a port made for this script. The app answers
   there with console lines, the snapshot and the result. A no-senders notification tells when the app is gone.
+- Each action tells the server when it reaches the app (`internal.sent`). A failure names the last of them, also after a crash or a
+  main thread that hangs, when the app can't be asked any more.
 - `SR_MSG_SCRIPT_CANCEL` names the script by the same reply port. The port has to stay until the app has answered, since a right
   in a message arrives dead if its port is gone.
 - A Mach channel and not a socket: helpers that the app spawns inherit every descriptor that isn't close-on-exec, and the client

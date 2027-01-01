@@ -159,7 +159,9 @@ typedef struct {
 // { id, path }, { id, texts } or { id, error }.
 // SR_SCRIPT_POINTER, with SR_SCRIPT_FLAG_FILMED, is where the script has just put its finger or the mouse, for the film: "time x y down", by
 // the app's clock, in scene points or, in a macOS app, points from the upper left corner of the main display.
-enum { SR_SCRIPT_SOURCE = 0, SR_SCRIPT_LOG, SR_SCRIPT_RESULT, SR_SCRIPT_EXCEPTION, SR_SCRIPT_SNAPSHOT, SR_SCRIPT_WARNING, SR_SCRIPT_ASK, SR_SCRIPT_CANCELLING, SR_SCRIPT_POINTER };
+// SR_SCRIPT_SENT is an action of the script that has just reached the app, as the script has it, or is about to: SR_SCRIPT_UNSENT
+// if the app didn't take it. The host keeps them for a script that fails, or whose app goes away.
+enum { SR_SCRIPT_SOURCE = 0, SR_SCRIPT_LOG, SR_SCRIPT_RESULT, SR_SCRIPT_EXCEPTION, SR_SCRIPT_SNAPSHOT, SR_SCRIPT_WARNING, SR_SCRIPT_ASK, SR_SCRIPT_CANCELLING, SR_SCRIPT_POINTER, SR_SCRIPT_SENT, SR_SCRIPT_UNSENT };
 enum { SR_SCRIPT_FLAG_SNAPSHOT = 1, SR_SCRIPT_FLAG_JSON = 2, SR_SCRIPT_FLAG_FILMED = 4, SR_SCRIPT_FLAG_TROUBLES = 8 };
 typedef struct {
   mach_msg_header_t h;

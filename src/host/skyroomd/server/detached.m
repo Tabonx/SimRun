@@ -198,8 +198,11 @@ static NSString *LastWords(NSString *log) {
   return d;
 }
 
-// Answers that `r`'s app has gone, once it is known why.
 - (void)tell:(SRClient *)client goneApp:(SRRequest *)r when:(NSString *)when {
+  [self tell:client goneApp:r when:when sent:nil];
+}
+// Answers that `r`'s app has gone, once it is known why. `sent`: what a script had done in it.
+- (void)tell:(SRClient *)client goneApp:(SRRequest *)r when:(NSString *)when sent:(NSDictionary *)sent {
   __block BOOL told = NO;
   void (^tell)(void) = ^{
     if (told) {
@@ -219,6 +222,7 @@ static NSString *LastWords(NSString *log) {
     }
     d[@"launchID"] = r.launchID;
     d[@"lacks"] = [self lacksOf:r];
+    d[@"sent"] = sent;
     [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ %@ %@", r.title, d[@"exit"][@"reason"] ?: @"went away", when)];
     [client finish:d];
   };
@@ -543,17 +547,25 @@ static void AnswerScript(NSString *json, NSString *cwd, SRSession *session, SRSc
       }
       dispatch_async(dispatch_get_main_queue(), ^{
         over = YES;
+        NSDictionary *sent = run.sent;
+        void (^fail)(NSDictionary *) = ^(NSDictionary *error) {
+          NSMutableDictionary *reply = [error mutableCopy];
+          reply[@"sent"] = sent;
+          finish(reply);
+        };
         run = nil;
         if ([key isEqual:@"gone"]) {
           [recorder stop:^(NSDictionary *recording) {}];
-          [weakSelf tell:client goneApp:r when:@"before the script finished"];
+          [weakSelf tell:client goneApp:r when:@"before the script finished" sent:sent];
         } else if ([key isEqual:@"stuck"]) {
-          finish(SRError(@"timeout", @"%@, and can't be stopped: %@ hangs, its main thread is busy with something else. If it stays "
-                                              "so, quit the app", text, r.title));
+          fail(SRError(@"timeout", @"%@, and can't be stopped: %@ hangs, its main thread is busy with something else. If it stays "
+                                            "so, quit the app", text, r.title));
         } else if (timedOut && [key isEqual:@"exception"]) {
-          finish(@{ key: text, @"code": @"timeout" });
+          fail(@{ key: text, @"code": @"timeout" });
+        } else if ([key isEqual:@"exception"]) {
+          fail(@{ key: text, @"code": @"script_failed" });
         } else {
-          finish([key isEqual:@"exception"] ? @{ key: text, @"code": @"script_failed" } : @{ key: text });
+          finish(@{ key: text });
         }
       });
     }];

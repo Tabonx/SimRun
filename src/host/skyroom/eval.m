@@ -95,6 +95,7 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
     NSMutableDictionary *out = [@{ @"console": console, @"warnings": warnings } mutableCopy];
     out[@"snapshot"] = screen;
     out[@"recording"] = recording;
+    out[@"sent"] = last[@"sent"];
     if (!value) {
       return FailWith(last[@"exception"] ? Error(last[@"code"], @"%@", last[@"exception"]) : last, out);
     }
@@ -121,6 +122,12 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
     status = [last[@"code"] isEqual:@"timeout"] ? kTimedOut : kFailed;
   } else if (!value) {
     status = FailWith(last, nil);
+  }
+  if (last[@"sent"]) {
+    NSArray *actions = last[@"sent"][@"last"];
+    NSUInteger count = [last[@"sent"][@"count"] unsignedIntegerValue];
+    NSString *of = count > actions.count ? [NSString stringWithFormat:@", the last %lu of %lu", (unsigned long)actions.count, (unsigned long)count] : @"";
+    fprintf(stderr, "Already sent to the app%s: %s\n", of.UTF8String, [actions componentsJoinedByString:@"; "].UTF8String);
   }
   if (recording[@"error"]) {
     fprintf(stderr, "can't record: %s\n", [recording[@"error"] UTF8String]);

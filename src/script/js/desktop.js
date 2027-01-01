@@ -6,7 +6,7 @@ if (!native.ui.press) {
 const { Locator } = internal;
 const acting = ['button', 'link', 'textbox', 'searchbox', 'checkbox', 'switch', 'radio', 'tab', 'combobox', 'slider', 'row'];
 
-internal.tapAt = async (x, y, hold = 50, { button = 'left', modifiers = [], clickCount = 1 } = {}) => {
+internal.tapAt = async (x, y, hold = 50, { button = 'left', modifiers = [], clickCount = 1, what } = {}) => {
   if (![x, y].every(Number.isFinite)) {
     throw new TypeError(`a click takes a point on the screen, not ${internal.formatJSON([x, y])}. An element is clicked with app.getByText("Save").click()`);
   }
@@ -19,6 +19,7 @@ internal.tapAt = async (x, y, hold = 50, { button = 'left', modifiers = [], clic
   try {
     for (let click = 1; click <= clickCount; click++) {
       native.ui.press(x, y, button, click);
+      internal.sent(click === 1 && what);
       await internal.keysHandled();   // a menu closes again if the app is slow and learns of both at once
       await internal.sleep(hold);
       native.ui.release();
@@ -43,12 +44,13 @@ const begin = what => {
   internal.stir();
 };
 
-internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 50) => {
+internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 50, what) => {
   if (![x0, y0, x1, y1].every(Number.isFinite)) {
     throw new TypeError(`a drag takes points on the screen, not ${internal.formatJSON([x0, y0, x1, y1])}`);
   }
   begin('drag');
   native.ui.press(x0, y0, 'left', 1);
+  internal.sent(what);
   try {
     await internal.keysHandled();
     await internal.sleep(hold);
@@ -124,11 +126,13 @@ internal.tap = async (e, opts) => {
   }
   if (e.role === 'menuitem') {
     internal.stir();
+    internal.sent(opts.what);
     native.ax.choose(e.ref);
     return;
   }
   if (e.role === 'disclosure') {   // SwiftUI says it is where it isn't, and its label does nothing
     internal.stir();
+    internal.sent(opts.what);
     native.ax.activate(e.ref);
     return;
   }
@@ -151,8 +155,8 @@ internal.adjust = async (locator, e, text, timeout) => {
   if (e.role !== 'textbox' || internal.isOnPage(e)) {
     return adjust(locator, e, text, timeout);
   }
-  const wrong = native.ax.pickDate(e.ref, text);
-  if (wrong) {
+  let wrong;
+  if (!internal.sending(`${locator}.fill(…)`, () => !(wrong = native.ax.pickDate(e.ref, text)))) {
     throw new Error(`fill: ${internal.describe(e)} can't be ${internal.formatJSON(text)}. It ${wrong}`);
   }
 };
@@ -213,6 +217,7 @@ const methods = {
     if (!native.ax.close(e.ref)) {
       throw new Error(`close: ${internal.describe(e)} has no close button`);
     }
+    internal.sent(`${this}.close()`);
     await internal.waitForInput(opts);
     if (again(e)) {
       throw new Error(`close: the app keeps ${internal.describe(e)} open. app.snapshot() shows whether it asks something`);

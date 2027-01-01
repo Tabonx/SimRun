@@ -1,14 +1,15 @@
 // system.js — what iOS does to the app or for it (docs/system.md): the `system` global. An operation resolves once
 // the app has handled it, and `skyroom openurl`, `background`, `push`… run the same ones.
 
-const perform = (name, args = {}) => new Promise((resolve, reject) => {
+const perform = (name, args = {}, repeats = false) => new Promise((resolve, reject) => {
   if (typeof args !== 'object') {
     throw new TypeError(`${name} takes an object, not ${internal.formatJSON(args)}`);
   }
+  internal.sent(repeats && `system.perform('${name}')`);   // also one that then fails: it may have done a part
   native.system(name, args, (value, error) => error === null ? resolve(value ?? undefined) : reject(new Error(error)));
 });
 const settled = async (name, args) => {
-  const value = await perform(name, args);
+  const value = await perform(name, args, true);
   await internal.waitForIdle();
   return value;
 };
@@ -35,7 +36,7 @@ const system = Object.freeze(internal.named(internal.trackAll({
   runBackgroundTask: (id, { expireAfter } = {}) => settled('background-tasks-run', { id, expireAfter }),
   store: (action, value) => settled('store', { action, value }),
   icloud: (action, value) => settled('icloud', { action, value }),
-  addMedia: (...paths) => perform('addmedia', { paths: paths.flat() }),
+  addMedia: (...paths) => perform('addmedia', { paths: paths.flat() }, true),
   state: () => perform('state'),
 }, 'system'), 'system'));
 

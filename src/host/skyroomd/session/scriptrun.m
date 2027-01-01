@@ -7,6 +7,9 @@
 // whose main thread doesn't take the request within kHangs gets no more.
 static const double kHangs = 1.5, kGrace = 3, kSnapshotGrace = 15;
 
+// How many of the actions of a script that fails are told, its last ones.
+static const NSUInteger kLastSent = 3;
+
 @implementation SRScriptRun {
   mach_port_t _app, _reply;    // send right to the app's script port; receive right for this script's output
   uint32_t _flags;
@@ -14,6 +17,7 @@ static const double kHangs = 1.5, kGrace = 3, kSnapshotGrace = 15;
   dispatch_queue_t _queue;
   dispatch_source_t _source;
   void (^_output)(NSString *, NSString *);   // nil once the outcome is known
+  NSMutableArray<NSString *> *_sent;
 }
 
 - (instancetype)initWithSource:(NSString *)source flags:(uint32_t)flags scriptPort:(mach_port_t)scriptPort
@@ -24,6 +28,7 @@ static const double kHangs = 1.5, kGrace = 3, kSnapshotGrace = 15;
   _flags = flags;
   _output = [output copy];
   _running = YES;
+  _sent = [NSMutableArray array];
   _app = scriptPort;
   mach_port_t task = mach_task_self(), reply = MACH_PORT_NULL, prev = MACH_PORT_NULL;
   mach_port_mod_refs(task, _app, MACH_PORT_RIGHT_SEND, 1);
@@ -50,6 +55,11 @@ static const double kHangs = 1.5, kGrace = 3, kSnapshotGrace = 15;
     return nil;
   }
   return self;
+}
+
+- (NSDictionary *)sent {
+  NSUInteger count = _sent.count, last = MIN(count, kLastSent);
+  return count ? @{ @"count": @(count), @"last": [_sent subarrayWithRange:NSMakeRange(count - last, last)] } : nil;
 }
 
 - (void)dealloc {
@@ -154,6 +164,18 @@ static const double kHangs = 1.5, kGrace = 3, kSnapshotGrace = 15;
       case SR_SCRIPT_POINTER:
         _output(@"pointer", text);
         break;
+      case SR_SCRIPT_SENT:
+        [_sent addObject:text];
+        break;
+      case SR_SCRIPT_UNSENT: {
+        NSUInteger i = [_sent indexOfObjectWithOptions:NSEnumerationReverse passingTest:^BOOL(NSString *other, NSUInteger at, BOOL *stop) {
+          return [other isEqual:text];
+        }];
+        if (i != NSNotFound) {
+          [_sent removeObjectAtIndex:i];
+        }
+        break;
+      }
       case SR_SCRIPT_CANCELLING:
         _cancelling = YES;
         break;
