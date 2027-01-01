@@ -7,7 +7,7 @@
 #include "skyroomd_proto.h"
 
 NSTimeInterval kSRLeftBehind = 15 * 60;
-static const NSTimeInterval kEvery = 1, kCalmlyEvery = 60, kNoAnswerEvery = 5, kDetailsEvery = 5, kPictureEvery = 2, kInUse = 60;
+static const NSTimeInterval kEvery = 1, kCalmlyEvery = 60, kNoAnswerEvery = 5, kDetailsEvery = 5, kNewsEvery = 1, kPictureEvery = 2, kInUse = 60;
 // SkyRoom kills an app that hasn't quit after 5 s; a simulator takes 3 s, and more on a busy Mac
 static const NSTimeInterval kQuitTakes = 8, kShutdownTakes = 25, kPictureTakes = 5;
 static const size_t kPictureHeight = 640;
@@ -139,7 +139,7 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
   NSMutableArray<SRThings *> *_servers;
   SRThings *_simulators;
   NSMutableArray<dispatch_block_t> *_afterLook;
-  BOOL _looking, _lookAgain, _detailsNow, _looked;
+  BOOL _looking, _lookAgain, _detailsNow, _looked, _pausing, _moreNews;
   NSDate *_detailsAt;
   int _made; // identifiers
 }
@@ -181,10 +181,7 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
                                              }];
   _timer.tolerance = every / 10;
   notify_register_dispatch(SKYROOMD_CHANGED, &_token, dispatch_get_main_queue(), ^(int token) {
-    if (weakSelf.calm) {
-      [weakSelf look];
-    }
-    [weakSelf askAll];
+    [weakSelf news];
   });
   _looked = NO;
   for (SRThings *g in _servers) {
@@ -193,6 +190,36 @@ static void SetCheckout(NSMutableDictionary *app, NSDictionary *tree) {
   _detailsNow = YES;
   [self look];
   [self askAll];
+}
+
+// The first change counts at once, those right after it together: parallel runs make dozens a second, and each asks every server.
+- (void)news {
+  if (_pausing) {
+    _moreNews = YES;
+    return;
+  }
+  if (!_watching) {
+    return;
+  }
+  if (_calm) {
+    [self look];
+  }
+  [self askAll];
+  if (_onNews) {
+    _onNews();
+  }
+  _pausing = YES;
+  __weak SRWatch *weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kNewsEvery * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    [weakSelf resume];
+  });
+}
+- (void)resume {
+  _pausing = NO;
+  if (_moreNews) {
+    _moreNews = NO;
+    [self news];
+  }
 }
 
 - (NSArray<SRThings *> *)groups {
