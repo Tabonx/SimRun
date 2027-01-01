@@ -95,7 +95,7 @@ NSMenuItem *SRMacItemWith(NSString *shortcut, NSMenu *menu) {
 // AppKit compares the characters: for it the "@" of Shift+2 isn't the "2" of an item that wants shift with it.
 void SRMacTakeMenus(void) {
   BOOL (*perform)(id, SEL, NSEvent *) = (void *)SRMacMethod(NSMenu.class, @selector(performKeyEquivalent:));
-  SRMacReplace(NSMenu.class, @selector(performKeyEquivalent:), ^BOOL(NSMenu *menu, NSEvent *event) {
+  SRReplace(NSMenu.class, @selector(performKeyEquivalent:), ^BOOL(NSMenu *menu, NSEvent *event) {
     NSString *key = event.type == NSEventTypeKeyDown && !menu.supermenu ? SRMacShortcut(event.charactersIgnoringModifiers, event.modifierFlags) : @"";
     if (!key.length) {   // AppKit goes on to each submenu with the same message
       return perform(menu, @selector(performKeyEquivalent:), event);

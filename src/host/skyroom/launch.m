@@ -133,6 +133,8 @@ static int RunHere(NSDictionary *req) {
   NSDictionary *last = Converse(req, YES, 0, fds, ^BOOL(NSDictionary *message) {
     if (message[@"crash"]) {
       fprintf(stderr, "\nskyroom: %s", [message[@"crash"] UTF8String]);
+    } else if (message[@"lacks"]) {
+      fprintf(stderr, "skyroom: the app runs without %s\n", [message[@"lacks"] UTF8String]);
     }
     return !message[@"exit"];
   });
@@ -145,7 +147,11 @@ static int RunHere(NSDictionary *req) {
 
 static int Launched(NSDictionary *app) {
   if (app[@"error"]) {
-    return FailWith(app, nil);
+    int status = FailWith(app, nil);
+    for (NSString *lack in gJSON ? nil : app[@"lacks"]) {
+      fprintf(stderr, "It runs without %s\n", lack.UTF8String);
+    }
+    return status;
   }
   if (gJSON) {
     PrintJSON(AppJSON(app));

@@ -98,6 +98,7 @@ int FailWith(NSDictionary *error, NSDictionary *more) {
     e[@"exit"] = error[@"exit"] ? ExitJSON(error[@"exit"]) : nil;
     e[@"log"] = error[@"log"];
     e[@"logTail"] = LastWords(error);
+    e[@"lacks"] = error[@"lacks"];
     if (error[@"pid"]) {
       e[@"app"] = AppJSON(error);
     }

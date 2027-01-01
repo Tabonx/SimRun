@@ -148,17 +148,20 @@ static int Status(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   }
   long n = [reply[@"instances"] longValue];
   if (gJSON) {
-    PrintJSON(off ? @{ @"running": @NO, @"app": SROwnApp() ?: @"" } : @{ @"running": @YES, @"app": SROwnApp() ?: @"", @"pid": reply[@"pid"], @"runtime": reply[@"runtime"], @"appCount": @(n) });
+    PrintJSON(off ? @{ @"running": @NO, @"app": SROwnApp() ?: @"" } : @{ @"running": @YES, @"app": SROwnApp() ?: @"", @"pid": reply[@"pid"], @"runtime": reply[@"runtime"], @"appCount": @(n), @"misfits": reply[@"misfits"] ?: @{} });
   } else {
     Print(off ? @"not running" : [NSString stringWithFormat:@"running (pid %@), %@, %ld app%s", reply[@"pid"], reply[@"runtime"], n, n == 1 ? "" : "s"]);
     Print(SROwnApp() ?: @"SkyRoom.app not found");
+    for (NSString *system in [reply[@"misfits"] allKeys]) {
+      Print([NSString stringWithFormat:@"what SkyRoom can't fit into %@:\n  %@", system, [reply[@"misfits"][system] componentsJoinedByString:@"\n  "]]);
+    }
   }
   return off ? kNotRunning : kOK;
 }
 const Command StatusCommand = {
   .name = @"status",
   .does = @"whether SkyRoom is running",
-  .help = @"Whether SkyRoom is running.",
+  .help = @"Whether SkyRoom is running, and which methods of iOS and macOS it couldn't replace since it started, for an update has changed them.",
   .run = Status,
 };
 

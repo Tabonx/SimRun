@@ -231,7 +231,7 @@ class Runner:
         env['SKYROOM_RUNTIME_ROOT'] = self.runtime['runtimeRoot']
         env['RUNTIME_VERSION'] = self.runtime['version']
         self.env = env
-        self.shared, self.hooks = Server(os.path.join(self.tmp, 'shared'), env), set()
+        self.shared, self.misfits = Server(os.path.join(self.tmp, 'shared'), env), set()
 
     def pick_runtime(self, spec):
         ios = [r for r in self.runtimes if r.get('platform', 'iOS') == 'iOS']
@@ -394,8 +394,8 @@ class Runner:
         self.end_all()
         stopped = self.shared.stop()
         self.shared.forget_crashes()
-        for log in glob.glob(os.path.join(self.tmp, '*', '*', 'hooks.log')):
-            self.hooks.update(tail(log, 1000000))
+        for system in glob.glob(os.path.join(self.tmp, '*', 'data', 'misfits', '*')):
+            self.misfits.update(f'{os.path.basename(system)} {line}' for line in read(system).splitlines())
         if os.path.exists(self.shared.env['SKYROOMD_LOG']):
             shutil.copy(self.shared.env['SKYROOMD_LOG'], os.path.join(RESULTS, f"skyroomd-{self.runtime['version']}.log"))
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -611,9 +611,9 @@ def main():
         print(f'{UNDECIDED}  {NOT_STOPPED}')
     if left:
         print('FAIL  processes outlived SkyRoom:\n  ' + '\n  '.join(left))
-    hooks = sorted({h for r in runners for h in r.hooks})
-    if hooks:
-        print('FAIL  hooks that could not be installed (src/sim/common/hook.h):\n  ' + '\n  '.join(hooks))
+    misfits = sorted({m for r in runners for m in r.misfits})
+    if misfits:
+        print('FAIL  methods that SkyRoom could not replace (src/sim/common/hook.h):\n  ' + '\n  '.join(misfits))
     if args.repeat > 1:
         for c in checks:
             ran = [r for other, r, _ in results if other.label.rpartition('.')[0] == c.label and r in ('ok', 'FAIL')]
@@ -622,7 +622,7 @@ def main():
                 for other in [other for other, r, _ in results if r == 'FAIL' and other.label.rpartition('.')[0] == c.label]:
                     record_flaky(other)
     count = lambda what: sum(r == what for _, r, _ in results)
-    status, said = (1, 'FAILED') if failed or left or hooks else (3, UNDECIDED) if undecided or unstopped else (0, 'PASSED')
+    status, said = (1, 'FAILED') if failed or left or misfits else (3, UNDECIDED) if undecided or unstopped else (0, 'PASSED')
     print(f"{said}: {count('ok')} ok, {count('FAIL')} failed, {len(flaky)} failed, then passed, "
           f"{count('skip')} skipped, {count(UNDECIDED)} undecided in {time.monotonic() - start:.0f} s (load {os.getloadavg()[0]:.1f})")
     return status

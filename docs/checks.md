@@ -72,9 +72,9 @@ still be running: a process that outlives it fails the run.
 iOS runtimes. It caches strings per build in `~/Library/Caches/SkyRoom/runtime-names`. A name can exist on a different class.
 Only gaps listed for that version in `tools/runtime-names.txt` pass the check.
 
-SkyRoom replaces methods of the runtime (`src/sim/common/hook.h`). One that is gone, or takes its arguments another way, is left
-alone and written to `hooks.log` in the data directory, and that fails the run too. So run all checks on a new iOS runtime
-first.
+SkyRoom replaces methods of iOS and macOS (`src/sim/common/hook.h`). One that is gone, or takes its arguments another way, is left
+alone, `skyroom run` and `skyroom status` tell of it, and it fails the run too. So run all checks on a new system first. What an older
+iOS never had is no such gap: the code asks for it before it replaces anything, and `tools/runtime-names.txt` lists it.
 
 Three variables make a longer or a stricter run:
 

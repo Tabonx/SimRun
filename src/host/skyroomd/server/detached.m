@@ -208,7 +208,9 @@ static NSString *LastWords(NSString *log) {
     told = YES;
     NSString *why = r.exitStatus ? LastWords(r.logPath) : nil;
     if (why) {
-      [client finish:SRError(@"launch_failed", @"%@ can't start: %@", r.title, why)];
+      NSMutableDictionary *reply = [SRError(@"launch_failed", @"%@ can't start: %@", r.title, why) mutableCopy];
+      reply[@"lacks"] = [self lacksOf:r];
+      [client finish:reply];
       return;
     }
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
@@ -216,6 +218,7 @@ static NSString *LastWords(NSString *log) {
       [d addEntriesFromDictionary:[self describeExit:r]];
     }
     d[@"launchID"] = r.launchID;
+    d[@"lacks"] = [self lacksOf:r];
     [d addEntriesFromDictionary:SRError(@"app_exited", @"%@ %@ %@", r.title, d[@"exit"][@"reason"] ?: @"went away", when)];
     [client finish:d];
   };
@@ -312,6 +315,7 @@ static NSDictionary *CouldNotLaunch(SRRequest *r, NSString *why) {
     r.onMove = nil;
     NSMutableDictionary *reply = [SRError(@"timeout", @"%@ hasn't %@ within %g s, so it was quit", r.title, r.mac ? @"finished launching" : @"drawn anything", timeout) mutableCopy];
     reply[@"log"] = r.logPath;
+    reply[@"lacks"] = [self lacksOf:r];
     [self->_runs giveUp:r because:@"It took too long to start"];
     if (!r.running) {
       [client finish:reply];

@@ -32,6 +32,7 @@
 #import <AppKit/AppKit.h>
 #include <mach/mach.h>
 #import <objc/runtime.h>
+#include "sim/common/hook.h"
 
 #define SR_INTERPOSE(new, old) \
   __attribute__((used, section("__DATA,__interpose"))) static struct { \
@@ -48,9 +49,6 @@ long SRNothing(void);
 void SRMacEnd(NSString *why) __attribute__((noreturn));
 
 IMP SRMacMethod(Class class, SEL selector);   // what answers the message now; NULL: nothing does
-// Has a class answer a message with a block, which gets the object and the arguments; for a class method the class is its metaclass. Nothing
-// changes if it has no such method.
-void SRMacReplace(Class class, SEL selector, id block);
 
 void SRMacHide(void);
 // The numbers of the windows that would be seen, front to back, the rectangle around them on the screen, from its upper left corner, and that

@@ -75,6 +75,7 @@ static NSString *SharedCacheDirectory(NSString *root, NSString *runtimeBuild) {
     @"XPC_FLAGS": @"0x0", @"LS_ENABLE_BUNDLE_LOCALIZATION_CACHING": @"1",
     @"SKYROOM_METRICS": [self metricsDirectory], @"SKYROOM_LAUNCH_SERVICES": [self launchServicesDirectory],
     @"SKYROOM_SHADERS": [self shadersDirectoryForRuntime:runtime],
+    @"SKYROOM_MISFITS": [[self misfitsDirectory] stringByAppendingPathComponent:runtime.name],
   } mutableCopy];
   [vars addEntriesFromDictionary:device.variables];
   for (NSArray *o in @[ @[ @"SKYROOM_W", @"SIMULATOR_MAINSCREEN_WIDTH" ], @[ @"SKYROOM_H", @"SIMULATOR_MAINSCREEN_HEIGHT" ],

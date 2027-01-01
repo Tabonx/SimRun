@@ -64,12 +64,12 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `openurl`, `push`, `notifications tap` | an app, if it was launched for it |
 | `notifications` | `permission`, `badge`, `pending` and `delivered`: `id`, `title`, `body`, `next` or `date` |
 | `privacy` | each service: `allowed`, `denied`, `limited`, `not asked` or `only while in use` |
-| `status` | `running`, `app` (the SkyRoom.app this `skyroom` belongs to), `pid`, `runtime`, `appCount` |
+| `status` | `running`, `app` (the SkyRoom.app this `skyroom` belongs to), `pid`, `runtime`, `appCount`, `misfits`: by system, the methods SkyRoom couldn't replace there since it started, each after the part of `src` that wanted to |
 
 - **An app** has `pid`, `name`, `executable`, `path`, `bundleID`, `profile`, `platform`, `device`, `runtime`, `headless`, `ready`,
-  `owner`, `folder`, `runningSeconds`, `unusedSeconds`, with `list --all` `memory`, `log` if it was detached, and `lacks`: what a
-  macOS app runs without ([macos.md](macos.md)). `ready` stays false for one that never draws.
-- **A failure** has `error`: `code`, `message`, and where they apply `app` (it still runs), `log`, `logTail` and `exit`.
+  `owner`, `folder`, `runningSeconds`, `unusedSeconds`, with `list --all` `memory`, `log` if it was detached, and `lacks`: what
+  it runs without, of a macOS app ([macos.md](macos.md)) or of SkyRoom (`misfits`). `ready` stays false for one that never draws.
+- **A failure** has `error`: `code`, `message`, and where they apply `app` (it still runs), `log`, `logTail`, `exit` and `lacks`.
 - **An exit** has `reason`, `pid`, `process`, `status` or `signal`, and after a crash `why`, `where`, `backtrace` and `report`, as
   far as they are known.
 

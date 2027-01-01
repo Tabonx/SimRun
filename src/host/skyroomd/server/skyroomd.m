@@ -64,6 +64,8 @@ void SRLog(NSString *fmt, ...) {
   if (![self startListening]) {
     exit(0);
   }
+  [NSFileManager.defaultManager removeItemAtPath:SREnvironment.misfitsDirectory error:nil];   // another SkyRoom may have told them
+  [NSFileManager.defaultManager createDirectoryAtPath:SREnvironment.misfitsDirectory withIntermediateDirectories:YES attributes:nil error:nil];
   SRRuntime *runtime = SREnvironment.defaultRuntime;
   LOG(@"runtime %@", runtime.name ?: @"none found: only macOS apps run");
   if (runtime && ![self simnsForRoot:runtime.root]) {
@@ -260,8 +262,12 @@ static BOOL ProcessGone(pid_t pid) {
 }
 
 - (void)statusRequest:(NSDictionary *)d client:(SRClient *)client {
+  NSMutableDictionary *misfits = [NSMutableDictionary dictionary];
+  for (NSString *system in [NSFileManager.defaultManager contentsOfDirectoryAtPath:SREnvironment.misfitsDirectory error:nil]) {
+    misfits[system] = [SREnvironment misfitsIn:system];
+  }
   [client finish:@{ @"pid": @(getpid()), @"runtime": [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot].name ?: SREnvironment.runtimeRoot ?: @"",
-                    @"instances": @(_runs.running.count), @"protocol": @SKYROOMD_PROTOCOL }];
+                    @"instances": @(_runs.running.count), @"misfits": misfits, @"protocol": @SKYROOMD_PROTOCOL }];
 }
 - (void)stopRequest:(NSDictionary *)d client:(SRClient *)client {
   [self stopListening];

@@ -199,7 +199,7 @@ static void Tell(NSString *what) {
   SRMacRefused([NSString stringWithFormat:@"the app asked for %@, which it doesn't get in SkyRoom", what]);
 }
 static void Refuse(Class class, SEL selector, NSString *what) {
-  SRMacReplace(class, selector, ^id(id self, id argument) {
+  SRReplace(class, selector, ^id(id self) {
     Tell(what);
     return nil;
   });
@@ -207,12 +207,13 @@ static void Refuse(Class class, SEL selector, NSString *what) {
 // Where the sandbox has something fail, as the app learns. `then` gets the first argument.
 static void After(Class class, NSString *name, void (^then)(void *what)) {
   SEL selector = NSSelectorFromString(name);
-  void *(*perform)(id, SEL, void *, void *, void *, void *) = (void *)SRMacMethod(class, selector);
-  SRMacReplace(class, selector, ^void *(id self, void *a, void *b, void *c, void *d) {
+  Method method = class_getInstanceMethod(class, selector);
+  void *(*perform)(id, SEL, void *, void *, void *, void *) = (void *)method_getImplementation(method);
+  method_setImplementation(method, imp_implementationWithBlock(^void *(id self, void *a, void *b, void *c, void *d) {
     void *result = perform(self, selector, a, b, c, d);
     then(a);
     return result;
-  });
+  }));
 }
 static NSMutableArray<NSString *> *gOpened;
 NSArray<NSString *> *SRMacOpenedURLs(void) {
@@ -252,15 +253,15 @@ void SRMacRefuseWhatLeaves(void) {
   After(NSWorkspace.class, @"openApplicationAtURL:configuration:completionHandler:", ^(void *app) {
     Tell([NSString stringWithFormat:@"the app %@", [(__bridge NSURL *)app lastPathComponent]]);
   });
-  SRMacReplace(NSWorkspace.class, @selector(activateFileViewerSelectingURLs:), ^(NSWorkspace *workspace, NSArray<NSURL *> *files) {
+  SRReplace(NSWorkspace.class, @selector(activateFileViewerSelectingURLs:), ^(NSWorkspace *workspace, NSArray<NSURL *> *files) {
     AskedFinder([files valueForKey:@"path"]);
   });
-  SRMacReplace(NSWorkspace.class, @selector(selectFile:inFileViewerRootedAtPath:), ^BOOL(NSWorkspace *workspace, NSString *file, NSString *folder) {
+  SRReplace(NSWorkspace.class, @selector(selectFile:inFileViewerRootedAtPath:), ^BOOL(NSWorkspace *workspace, NSString *file, NSString *folder) {
     NSString *path = (file ?: folder).stringByExpandingTildeInPath;
     AskedFinder(@[ path ?: @"nothing" ]);
     return path && [NSFileManager.defaultManager fileExistsAtPath:path];
   });
-  SRMacReplace(NSColorSampler.class, sel_registerName("_showSamplerFromScreenPoint:selectionHandler:"), ^(id self, NSPoint from, void (^chosen)(NSColor *)) {   // the color panel's too
+  SRReplace(NSColorSampler.class, sel_registerName("_showSamplerFromScreenPoint:selectionHandler:"), ^(id self, NSPoint from, void (^chosen)(NSColor *)) {   // the color panel's too
     Tell(@"the magnifier that takes a color from the screen");
     chosen(nil);
   });
@@ -269,7 +270,7 @@ void SRMacRefuseWhatLeaves(void) {
 // Downloads that go on without the app: nsurlsessiond would put their files into the user's home. The app loads them itself. WebKit's
 // processes start only for an app that may reach nsurlsessiond, so the sandbox can't keep it away.
 void SRMacLoadItself(void) {
-  SRMacReplace(object_getClass(NSURLSessionConfiguration.class), @selector(backgroundSessionConfigurationWithIdentifier:), ^NSURLSessionConfiguration *(id configuration, NSString *identifier) {
+  SRReplace(object_getClass(NSURLSessionConfiguration.class), @selector(backgroundSessionConfigurationWithIdentifier:), ^NSURLSessionConfiguration *(id configuration, NSString *identifier) {
     return NSURLSessionConfiguration.defaultSessionConfiguration;
   });
 }

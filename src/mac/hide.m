@@ -140,7 +140,7 @@ void SRMacHide(void) {
   Class windows = NSClassFromString(@"NSCGSWindow"), spaces = NSClassFromString(@"NSCGSSpace");
   SEL find = sel_registerName("windowsWithOptions:onSpacesMatching:forConnectionID:");
   NSArray *(*seen)(id, SEL, unsigned, unsigned, int) = (void *)SRMacMethod(object_getClass(windows), find);
-  SRMacReplace(object_getClass(windows), find, ^NSArray *(id c, unsigned options, unsigned matching, int cid) {
+  SRReplace(object_getClass(windows), find, ^NSArray *(id c, unsigned options, unsigned matching, int cid) {
     return cid && gSpace ? [windows windowsWithOptions:options onSpaces:@[ [spaces spaceWithSpaceID:gSpace] ] forConnectionID:cid] : seen(c, find, options, matching, cid);
   });
 }

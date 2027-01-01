@@ -92,7 +92,8 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       // headless: no window until someone opens it, and pasteboards of its own. pick: what its document pickers choose, with no
       // panel. writable: what it may write if confined. while: a pid, with which it ends.
       // Without detach the message carries the client's stdin, stdout and stderr (SCM_RIGHTS), which the app gets:
-      //   { pid } it has started, { crash: string } why it crashed, { exit: wait(2) status }. Hanging up before that ends the app.
+      //   { pid } it has started, { pid, lacks: string } what it runs without, { crash: string } why it crashed, { exit: wait(2) status }.
+      //   Hanging up before that ends the app.
       // With detach the app outlives the connection and writes to a log:
       //   what `list` says of it, and seconds, once it has drawn, takes scripts, has got `launch` and shows waitFor (a locator, as
       //   JavaScript). Or an error: then no app is left running, unless it has its pid. Hanging up before that quits the app,
@@ -123,7 +124,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       // { instances: [ { launchID, pid, title, executable, app?, bundleID?, profile?, platform: iOS | macOS, runtime, device?, ready, headless?,
       //   suspended?, log?, cwd?, lacks?, owner, by: person | agent, attached, watched, started, lastUsed } ], runs, protocol }.
       // headless: it has no window now. attached: a client waits for its end. watched: a person looks at it. log: its output, unless
-      // that goes to a terminal. lacks: what a macOS app has and the copy that runs doesn't. runs: skyroomd_runs_dir().
+      // that goes to a terminal. lacks: what it runs without. runs: skyroomd_runs_dir().
       @"list": Action(@selector(listRequest:client:), @{}),
       // What `list` says of it, and `exit` as in an error if it has ended. no_log once a newer run has overwritten its log.
       @"logs": Action(@selector(logsRequest:client:), @{ @"instance": String, @"profile?": String }),
@@ -179,7 +180,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       @"devices": Action(@selector(devicesRequest:client:), @{ @"runtime?": String }),
       // { ok }: something was built in that folder.
       @"built": Action(@selector(builtRequest:client:), @{ @"products": String }),
-      // { pid, runtime, instances: number, protocol }
+      // { pid, runtime, instances: number, misfits: { system: strings }, protocol }. misfits: what of SkyRoom a system has no place for.
       @"status": Action(@selector(statusRequest:client:), @{}),
       // { ok }, then SkyRoom quits, and every app.
       @"stop": Action(@selector(stopRequest:client:), @{}),

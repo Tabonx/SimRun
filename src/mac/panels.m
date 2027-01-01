@@ -240,10 +240,10 @@ static NSString *Property(SEL selector) {
 
 void SRMacTakePanels(void) {
   for (Class class in @[ NSSavePanel.class, NSOpenPanel.class ]) {
-    SRMacReplace(class, @selector(init), ^void *(NSSavePanel *panel) {   // the same for both
+    SRReplace(class, @selector(init), ^void *(NSSavePanel *panel) {   // the same for both
       return (void *)CFBridgingRetain([[SRFilePanel alloc] initFor:[panel isKindOfClass:NSOpenPanel.class] ? NSOpenPanel.class : NSSavePanel.class]);
     });
-    SRMacReplace(object_getClass(class), class == NSOpenPanel.class ? @selector(openPanel) : @selector(savePanel), ^id(Class c) {
+    SRReplace(object_getClass(class), class == NSOpenPanel.class ? @selector(openPanel) : @selector(savePanel), ^id(Class c) {
       return [[SRFilePanel alloc] initFor:class];
     });
   }

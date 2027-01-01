@@ -67,7 +67,7 @@ static void WriteAtOnce(void) {
   }
   gWrites = dispatch_queue_create("com.tabonx.skyroom.preferences", DISPATCH_QUEUE_SERIAL);
   atexit(SRMacWritePreferences);
-  SRMacReplace(sources, selector, ^(NSObject *source, BOOL dirty) {
+  SRReplace(sources, selector, ^(NSObject *source, BOOL dirty) {
     original(source, selector, dirty);
     if (dirty) {
       dispatch_async(gWrites, ^{
@@ -93,7 +93,7 @@ void SRMacMoveHome(void) {
   NSMutableDictionary *arguments = [[defaults volatileDomainForName:NSArgumentDomain] mutableCopy];
   arguments[@"ApplePersistenceIgnoreState"] = @YES;
   [defaults setVolatileDomain:arguments forName:NSArgumentDomain];
-  SRMacReplace(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:), ^NSURL *(NSFileManager *files, NSString *group) {
+  SRReplace(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:), ^NSURL *(NSFileManager *files, NSString *group) {
     NSString *path = [@(Home()) stringByAppendingPathComponent:[@"Library/Group Containers" stringByAppendingPathComponent:group]];
     [files createDirectoryAtPath:[path stringByAppendingPathComponent:@"Library/Application Support"] withIntermediateDirectories:YES attributes:nil error:NULL];
     return [NSURL fileURLWithPath:path isDirectory:YES];

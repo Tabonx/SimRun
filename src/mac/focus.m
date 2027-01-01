@@ -8,17 +8,17 @@ void SRMacFocus(void) {
     [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeAppKitDefined location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
                                     windowNumber:0 context:nil subtype:NSEventSubtypeApplicationActivated data1:0 data2:0] atStart:NO];
     // asked when a panel that needs no active app closes: AppKit would then have the app inactive
-    SRMacReplace(NSApplication.class, sel_registerName("_isActiveApp"), ^BOOL(NSApplication *app) {
+    SRReplace(NSApplication.class, sel_registerName("_isActiveApp"), ^BOOL(NSApplication *app) {
       return YES;
     });
   }];
   // else a window that is no longer key goes on looking as if it were, like one on another space
-  SRMacReplace(NSWindow.class, sel_registerName("_isInSomeVisibleSpace"), ^BOOL(NSWindow *w) {
+  SRReplace(NSWindow.class, sel_registerName("_isInSomeVisibleSpace"), ^BOOL(NSWindow *w) {
     return w.isVisible;
   });
   // the window server would hide each panel of an app that it calls inactive
   void (*hide)(id, SEL, BOOL) = (void *)SRMacMethod(NSWindow.class, @selector(setHidesOnDeactivate:));
-  SRMacReplace(NSWindow.class, @selector(setHidesOnDeactivate:), ^(NSWindow *w, BOOL on) {
+  SRReplace(NSWindow.class, @selector(setHidesOnDeactivate:), ^(NSWindow *w, BOOL on) {
     hide(w, @selector(setHidesOnDeactivate:), NO);
   });
   // AppKit looks for the next key window among those on the screen

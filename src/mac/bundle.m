@@ -26,7 +26,7 @@ SR_INTERPOSE(CopyProperty, CFURLCopyResourcePropertyForKey)
 void SRMacKnowItself(void) {
   SEL selector = @selector(getResourceValue:forKey:error:);
   BOOL (*original)(NSURL *, SEL, id *, NSString *, NSError **) = (void *)SRMacMethod(NSURL.class, selector);
-  SRMacReplace(NSURL.class, selector, ^BOOL(NSURL *url, id *value, NSString *key, NSError **error) {
+  SRReplace(NSURL.class, selector, ^BOOL(NSURL *url, id *value, NSString *key, NSError **error) {
     if (AsksAboutItself((__bridge CFURLRef)url, (__bridge CFStringRef)key)) {
       *value = @NO;
       return YES;
