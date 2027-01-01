@@ -276,8 +276,10 @@ expect((await app.waitForOpenedURL()).url).toBe("https://example.com/privacy");
 `springboard` has the locators and `snapshot()` of `app`, for what iOS shows around an app launched with
 `--set springboard=on`: permission alerts, banners, the Home Screen with widgets, Live Activities, the Lock Screen.
 
-The locators and `snapshot()` of `app` also work on a web page, in Safari's screen and a web sign-in too. `web` reads the page
-in front and runs JavaScript in it. A selector is CSS, or `text=Sign in`.
+The locators and `snapshot()` of `app` also work on a web page, in Safari's screen and a web sign-in too. An element's identifier there is
+its `data-testid`, `data-test-id` or `id`, and `getByTestId` finds it by its `id`, or else by its test ID. The test ID of a `<div>` or `<span>` is
+that of the only element in it, or of the field beside its label, unless that has its own. Around more it finds nothing. `web` reads the page in
+front and runs JavaScript in it. A selector is CSS, or `text=Sign in`.
 
 | | |
 |---|---|

@@ -9,6 +9,7 @@
 @interface SRWebElement : UIAccessibilityElement
 @property (nonatomic, weak) WKWebView *web;
 @property (nonatomic) NSNumber *number;
+@property (nonatomic) NSString *domID;
 @property (nonatomic) CGRect box, seen;   // on the page
 @end
 
@@ -46,6 +47,9 @@
 NSString *SRWebNode(id element) {
   return [element isKindOfClass:SRWebElement.class] ? [(SRWebElement *)element number].stringValue : nil;
 }
+NSString *SRWebDOMID(id element) {
+  return [element isKindOfClass:SRWebElement.class] ? [(SRWebElement *)element domID] : nil;
+}
 CGRect SRWebSeen(id element) {
   return [element onScreen:[element seen]];
 }
@@ -75,6 +79,7 @@ void SRWebRefresh(NSArray<UIView *> *webs, NSString *source, void (^done)(void))
     e.accessibilityLabel = found[@"name"];
     e.accessibilityValue = found[@"value"];
     e.accessibilityIdentifier = found[@"id"];
+    e.domID = found[@"domId"];
     e.accessibilityTraits = SRTraitsOf(found);
     e.box = SRPageBox(found[@"box"]);
     e.seen = SRPageBox(found[@"seen"]);

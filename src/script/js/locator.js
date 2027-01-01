@@ -482,9 +482,13 @@ internal.locators = {
     return new Locator(`getByPlaceholder(${show(text)}${showOptions({ exact })})`,
       els => els.filter(e => isTextbox(e) && (matches(e.value, text, exact) || matches(e.name, text, exact))), { text });
   },
-  // getByTestId(id): the element with this accessibility identifier (a string, exactly, or a RegExp)
+  // getByTestId(id): the element with this accessibility identifier (a string, exactly, or a RegExp), on a web page with this `id` or else this test ID
   getByTestId(id) {
-    return new Locator(`getByTestId(${show(id)})`, els => els.filter(e => !e.container && (id instanceof RegExp ? new RegExp(id).test(e.id) : e.id === id)), { id });
+    const withId = (els, idOf) => els.filter(e => !e.container && (id instanceof RegExp ? new RegExp(id).test(idOf(e)) : idOf(e) === id));
+    return new Locator(`getByTestId(${show(id)})`, els => {
+      const own = withId(els, e => e.domId ?? e.id);
+      return own.length ? own : withId(els, e => e.id);
+    }, { id });
   },
   // ref("e4"): the element a snapshot showed with that ref, or the one that took it over
   ref(ref) {

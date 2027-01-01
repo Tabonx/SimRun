@@ -49,7 +49,7 @@ NSRect SRMacWebSeen(SRWebElement *e) {
   return [e onScreen:@"seen"];
 }
 NSDictionary *SRMacWebSays(SRWebElement *e) {
-  NSMutableDictionary *says = [[e.found dictionaryWithValuesForKeys:@[ @"role", @"name", @"value", @"id", @"selected", @"disabled", @"focused" ]] mutableCopy];
+  NSMutableDictionary *says = [[e.found dictionaryWithValuesForKeys:@[ @"role", @"name", @"value", @"id", @"domId", @"selected", @"disabled", @"focused" ]] mutableCopy];
   BOOL on = [says[@"value"] isEqual:@"1"];
   for (NSString *key in says.allKeys) {   // a text has only a name
     says[key] = says[key] != NSNull.null ? says[key] : [@[ @"selected", @"disabled", @"focused" ] containsObject:key] ? @NO : @"";
