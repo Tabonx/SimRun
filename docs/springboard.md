@@ -47,6 +47,8 @@ shows the Home Screen, the Lock Screen or the app.
   each other's lock, and SpringBoard for them.
 - The menu of the app's icon doesn't change while it is open. So `skyroom background` returns once chronod has asked the extension
   for its widgets, 1 to 7 s, 15 s at most.
+- What the app asks `WidgetCenter` goes to chronod through an object in the app (`widgets.m`), which answers that there are
+  none while chronod doesn't run. So after a relaunch a widget saved on the Home Screen counts only once SpringBoard has started.
 - iOS 26 starts an extension without a container, so `runningboardd.dylib` names it.
 
 ## The app's icon
