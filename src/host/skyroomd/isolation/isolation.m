@@ -2,6 +2,7 @@
 #import "isolation.h"
 #import "closed/closed.h"
 #import "device/environment.h"
+#import <AppKit/AppKit.h>
 #include <stdlib.h>
 
 extern char *sandbox_extension_issue_file(const char *extension, const char *path, uint32_t flags);
@@ -113,6 +114,7 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
       @"(version 1)\n(allow default)\n"
        "(deny file-write* (subpath %@))\n(deny file-read* file-write*%@)\n(allow file-read-metadata)\n"
        "(allow file-read*%@)\n(allow file-write* (subpath %@))\n"
+       "(allow file-read* file-write* (extension \"%s\"))\n"
        "(deny lsopen appleevent-send device-microphone device-camera)\n"
        "(deny network-outbound (literal \"/private/var/run/cupsd\") (remote tcp \"localhost:631\"))\n"
        "(deny iokit-open (iokit-user-client-class-regex #\"HID|Multitouch|Actuator\"))\n"   // the keyboard, the mouse, the trackpad and every other input device
@@ -121,7 +123,7 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
        "(allow mach-lookup%@)\n"
        "(deny mach-lookup (require-all (require-any (global-name \"com.apple.windowserver.active\") (global-name \"com.apple.pasteboard.1\"))\n"
        "  (require-not (extension \"%s\"))))\n",
-      Quoted(RealHome()), Subpaths(SRClosedFolders()), Subpaths(readable), Quoted(home), services, kPass];
+      Quoted(RealHome()), Subpaths(SRClosedFolders()), Subpaths(readable), Quoted(home), kExtension, services, kPass];
   char *pass = sandbox_extension_issue_generic(kPass, 0);
   [env addObject:[@"SKYROOM_PASS=" stringByAppendingString:pass ? @(pass) : @""]];
   free(pass);
@@ -133,5 +135,17 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
   NSString *s = token ? @(token) : nil;
   free(token);
   return s;
+}
++ (NSArray<NSString *> *)tokensForMacAppToUse:(NSArray<NSString *> *)paths {
+  NSMutableArray *all = [paths mutableCopy], *tokens = [NSMutableArray array];
+  for (NSString *path in paths) {
+    BOOL folder = NO;
+    [NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&folder];
+    [all addObjectsFromArray:folder && ![NSWorkspace.sharedWorkspace isFilePackageAtPath:path] ? @[] : @[ path.stringByDeletingLastPathComponent ]];
+  }
+  for (NSString *path in all) {
+    [tokens addObject:SRHoldsClosed(path) ? @"" : [self tokenForPath:path] ?: @""];
+  }
+  return tokens;
 }
 @end

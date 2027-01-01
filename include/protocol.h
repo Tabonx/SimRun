@@ -19,7 +19,8 @@
 enum { SR_MSG_HELLO = 0x5352000, SR_MSG_SURFACE, SR_MSG_FRAME, SR_MSG_INPUT, SR_MSG_FRAME_ACK,
        SR_MSG_SCRIPT_HELLO, SR_MSG_SCRIPT_EVAL, SR_MSG_SCRIPT_OUTPUT, SR_MSG_INSPECT_START, SR_MSG_INSPECT_BATCH,
        SR_MSG_INSPECT_EDIT, SR_MSG_TEXT, SR_MSG_TEXT_STATE, SR_MSG_SCRIPT_CANCEL,
-       SR_MSG_APP_STATE, SR_MSG_APP_TERMINATE, SR_MSG_SCRIPT_ANSWER, SR_MSG_HELPER, SR_MSG_CONDITIONS, SR_MSG_PICTURE };
+       SR_MSG_APP_STATE, SR_MSG_APP_TERMINATE, SR_MSG_SCRIPT_ANSWER, SR_MSG_HELPER, SR_MSG_CONDITIONS, SR_MSG_PICTURE,
+       SR_MSG_PICK };
 typedef struct {
   mach_msg_header_t h;
   mach_msg_body_t b;
@@ -162,6 +163,10 @@ typedef struct {
 // A picture of a macOS app's windows (mac/picture.m), which sends no frames. The host asks with SR_MSG_PICTURE to the script port: a bare
 // header, msgh_local_port a send-once right. The app answers it with an sr_script_msg_t without a kind: `data` is a binary property list
 // { pixels: BGRA in sRGB, width, height, scale } or { error }.
+
+// A panel of a macOS app that opens or saves files (mac/panels.m). SR_MSG_PICK (app -> host, to the host port; an sr_script_msg_t without a
+// kind, msgh_local_port a send-once right): `data` is a binary property list as "choose" in docpicker.h, and so is that of the same message
+// that answers it, with a token for each path and then those for more folders. Without that right it is "cancel".
 
 // The layer tree (the script module's inspect.m, inspect.md). The host asks for it with SR_MSG_INSPECT_START to the script
 // port: a bare header, msgh_local_port a send right to a port of its own. The app answers there with

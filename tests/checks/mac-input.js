@@ -115,12 +115,20 @@ for (const [name, what] of [['Hide Others', 'hiding other apps'], ['Emoji & Symb
   await fails(() => get('menuitem', name).tap(), new RegExp(`nothing came of it: the app asked for ${what}`));
 }
 await expect(did).toHaveText('went on');
-await fails(() => get('button', 'Open').tap(), /a panel that opens or saves files/);
-await fails(() => get('button', 'Save').tap(), /a panel that opens or saves files/);
+
+// ---- file panels that nobody answers (mac-panels.sh has those that somebody does)
+await get('button', 'Save').tap();
+await fails(() => text.fill('behind it', soon), /behind an open dialog/);
+await get('checkbox', 'Draft').check();
+await get('button', 'Cancel').tap();
 await expect(did).toHaveText('saved 0');
-await fails(() => get('button', 'Open').tap(), /a panel that opens or saves files/);
+await get('button', 'Open').tap();
+await expect(app.getByText('Which notes?')).toBeVisible();
+await fails(() => get('button', 'Open').tap(), /no files can be chosen: a panel is already open/);
 await expect(did).toHaveText('opened 0');
-await fails(() => get('button', 'Open').activate(), /a panel that opens or saves files/);
+await app.getByText('Which notes?').click();
+await app.press('Escape');
+await expect(app.getByText('Which notes?')).toHaveCount(0);
 await text.fill('it works again');
 
 // ---- a list, of which a part exists
@@ -170,11 +178,13 @@ await expect(get('textbox', 'Due')).toHaveValue('2026-07-01');
 await get('textbox', 'Due').fill('2026-12-31');
 await expect(get('textbox', 'Due')).toHaveValue('2026-12-31');
 for (let i = 0; i < 2; i++) {
-  await fails(() => get('button', 'Kept').tap(), /a panel that opens or saves files/);
+  await get('button', 'Kept').tap();
+  await get('button', 'Cancel').tap();
+  await expect(what).toHaveText('kept 0');
+  await get('button', 'Import').tap();
+  await get('button', 'Cancel').tap();
+  await expect(what).toHaveText('imported nothing');
 }
-await expect(what).toHaveText('kept 0');
-await fails(() => get('button', 'Import').tap(), /a panel that opens or saves files/);
-await expect(what).toHaveText('imported nothing');
 await open('put:over:', 'Input', 'Covered');
 await app.getByText('Low 2', { exact: true }).scrollToEnd();   // of the window behind
 await expect(app.getByText('Low 79')).toBeVisible();

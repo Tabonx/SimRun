@@ -206,24 +206,8 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name) {
     } else {
       LOG(@"host pasteboard service failed to start");
     }
-    if (!_docPicker) {
-      __weak SRServer *weakSelf = self;
-      _docPicker = [[SRDocumentPickerHost alloc] initWithAppForPid:^SRPickerApp *(pid_t pid) {
-        SRServer *s = weakSelf;
-        if (s) {
-          for (SRRequest *r in s->_runs.running) {
-            if (r.pid == pid) {
-              SRPickerApp *a = [SRPickerApp new];
-              a.window = r.session.window;
-              a.headless = !r.session.attended;
-              a.presets = r.pickPresets;
-              return a;
-            }
-          }
-        }
-        return nil;
-      }];
-      _docPickerPort = [_docPicker start];
+    if (!_docPickerPort) {
+      _docPickerPort = [self.docPicker start];
     }
     if (_docPickerPort) {
       [self registerName:SRDP_SERVICE port:_docPickerPort in:ns];

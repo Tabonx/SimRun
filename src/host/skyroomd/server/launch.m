@@ -394,6 +394,18 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
       } then:launch];
     };
   }
+  if (r.mac) {
+    s.choose = ^(NSDictionary *asked, void (^answer)(NSDictionary *)) {
+      SRDocumentPickerHost *picker = weakSelf.docPicker;
+      if (asked) {
+        [picker choose:asked forPid:weakSession.pid answer:^(NSDictionary *reply) {
+          answer(reply[@"paths"] ? @{ @"paths": reply[@"paths"], @"tokens": [SRIsolation tokensForMacAppToUse:reply[@"paths"]] } : reply);
+        }];
+      } else {
+        [picker cancelForPid:weakSession.pid];
+      }
+    };
+  }
   s.onReady = ^(SRSession *session) {
     weakRequest.replaces = nil;
     [weakSelf appsChanged];
@@ -460,6 +472,7 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
   [self recordPictureOf:r];
   BOOL relaunches = r.session.keepsWindow;
   [r didExit:status];
+  [_docPicker cancelForPid:r.pid];
   [_runs move:r to:SRRunEnded];
   [self record:r];
   SRStateView *card = nil;

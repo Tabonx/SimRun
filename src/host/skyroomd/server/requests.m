@@ -195,7 +195,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
 static NSDictionary<NSString *, NSString *> *OfIOS(void) {
   return @{
     @"front": @"a window in SkyRoom", @"system": @"what iOS does to an app", @"conditions": @"what an app runs under",
-    @"inspect": @"the layer tree", @"pick": @"answering file pickers", @"webinspector": @"the web inspector",
+    @"inspect": @"the layer tree", @"webinspector": @"the web inspector",
   };
 }
 

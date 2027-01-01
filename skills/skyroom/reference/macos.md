@@ -36,8 +36,10 @@ skyroom build && skyroom relaunch MyApp -p my-task                        # afte
 - `press` takes the shortcuts of the menus: `app.press("Meta+N")`. A key that nothing in the app takes is an error, but for `Escape`.
 - `fill` sets a slider, a stepper and a date (`fill("2027-01-02 13:45")`) too. A pop-up button opens a menu: tap it, then its item.
 - `scrollTo(locator)` and `scrollToEnd()` scroll. There are no swipes, drags or hovering.
-- An action that asks for a file panel fails, as does one that would act on the rest of the Mac, such as "Hide Others".
-  A link is in `app.openedURLs()`.
+- A file panel is a small `dialog` or `sheet` without files. `skyroom pick MyApp -p my-task` says what it takes, with a path it chooses that
+  (a save panel takes a folder or a path), and `--cancel` closes it. `run --pick <file or folder>` answers every one. The app may then also
+  change the other files in the folder of the file, so give it a copy.
+- An action that would act on the rest of the Mac fails, such as "Hide Others". A link is in `app.openedURLs()`.
 
 ## Sizes, light and dark
 

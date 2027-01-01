@@ -17,6 +17,9 @@
 - (instancetype)initWithAppForPid:(SRPickerApp * (^)(pid_t pid))appForPid;
 // Starts the sim2host listener. Returns a send right to its port (register it in simns as SRDP_SERVICE), or 0.
 - (mach_port_t)start;
+// "choose" of include/docpicker.h, as an app without simns asks it (protocol.h, SR_MSG_PICK), and "cancel".
+- (void)choose:(NSDictionary *)asked forPid:(pid_t)pid answer:(void (^)(NSDictionary *reply))answer;
+- (void)cancelForPid:(pid_t)pid;
 // What the picker the app has open asks for ({panel, files, directories, multiple, types, extensions, name}), or nil.
 - (NSDictionary *)pickerOfPid:(pid_t)pid;
 // Answers the app's picker as if `paths` were chosen (nil: as if cancelled): the one open now (its panel goes away), or

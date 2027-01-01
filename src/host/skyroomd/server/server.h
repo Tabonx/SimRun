@@ -230,6 +230,10 @@ mach_port_t SRSimnsLookUp(mach_port_t control, const char *name);
 - (void)copyForAgentOf:(SRRequest *)r;
 @end
 
+@interface SRServer (Screen)
+- (SRDocumentPickerHost *)docPicker;
+@end
+
 @interface SRServer (Simns)
 - (SRSimns *)simnsForRoot:(NSString *)root;
 - (void)when:(SRSimns *)ns up:(dispatch_block_t)block;   // once it has said hello, or died before

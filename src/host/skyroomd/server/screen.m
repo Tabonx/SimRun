@@ -78,6 +78,24 @@
   });
 }
 
+- (SRDocumentPickerHost *)docPicker {
+  __weak SRServer *weakSelf = self;
+  _docPicker = _docPicker ?: [[SRDocumentPickerHost alloc] initWithAppForPid:^SRPickerApp *(pid_t pid) {
+    SRServer *s = weakSelf;
+    for (SRRequest *r in s ? s->_runs.running : @[]) {
+      if (r.pid == pid) {
+        SRPickerApp *a = [SRPickerApp new];
+        a.window = r.session.window;
+        a.headless = !r.session.attended;
+        a.presets = r.pickPresets;
+        return a;
+      }
+    }
+    return nil;
+  }];
+  return _docPicker;
+}
+
 // `pick`: answer the app's file picker (the one open, or the next within `timeout` s), or say what it asks for.
 - (void)pickRequest:(NSDictionary *)d client:(SRClient *)client {
   SRRequest *r = [self instanceFor:d client:client];
@@ -98,12 +116,12 @@
     return;
   }
   if (!paths.count && ![d[@"cancel"] isEqual:@YES]) {   // what is open?
-    NSDictionary *picker = [_docPicker pickerOfPid:pid];
+    NSDictionary *picker = [self.docPicker pickerOfPid:pid];
     [client finish:picker ? @{ @"picker": picker } : @{}];
     return;
   }
   NSTimeInterval timeout = d[@"timeout"] ? [d[@"timeout"] doubleValue] : 10;
-  id token = [_docPicker pickForPid:pid paths:paths.count ? paths : nil timeout:timeout done:^(NSArray<NSString *> *chosen, NSString *why) {
+  id token = [self.docPicker pickForPid:pid paths:paths.count ? paths : nil timeout:timeout done:^(NSArray<NSString *> *chosen, NSString *why) {
     [client finish:chosen ? @{ @"chosen": chosen } : SRError(@"failed", @"%@", why ?: @"Not picked")];
   }];
   if (!token) {

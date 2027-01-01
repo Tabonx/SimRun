@@ -24,6 +24,8 @@ extern NSNotificationName const SRSessionConditionsDidChangeNotification;   // u
 @property (copy) SRStateView *(^whileStarting)(void);
 // Calls `launch` with a template for a helper process that the app wants, or nil; the app then starts it itself.
 @property (copy) void (^templateForHelper)(NSArray<NSString *> *argv, NSArray<NSString *> *env, void (^launch)(SRTemplate *t));
+// A macOS app has a picker for files open and gets what was chosen (docpicker.h). Asked nil: it has closed the one that it had.
+@property (copy) void (^choose)(NSDictionary *asked, void (^answer)(NSDictionary *reply));
 @property (copy) NSString *appPath;           // the .app this session runs (nil for bare binaries)
 // A macOS app: it sends no frames and never gets a window here. It is ready once it takes scripts, which it does when it has launched.
 @property BOOL drawsItself;
