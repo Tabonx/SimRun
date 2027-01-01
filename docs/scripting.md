@@ -88,7 +88,7 @@ bundles, a timer applies them 0.5 s after the last, and 189 of 410 categories co
 - **Scrolling into view** is `_accessibilityScrollToVisible`, which SwiftUI implements for lazy stacks. Their off-screen cells
   report stale frames.
 - **Web pages:** the tree is in WebKit's process, where only the system's clients reach it. `webpage.js` runs in the page instead,
-  in a content world of its own.
+  in a content world of its own, in iOS and macOS apps alike (`src/script/web.m`).
 
 ### Where a tap goes
 

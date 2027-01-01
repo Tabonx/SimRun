@@ -67,7 +67,7 @@ const step = async (look, deadline) => {
 };
 
 internal.adjust = async (locator, element, wanted, timeout) => {
-  if (element.groups.some(g => g.kind === 'webView')) {
+  if (internal.isOnPage(element)) {
     throw new Error(`fill: ${locator} is in a web page: set its value with web.evaluate() and send its input event`);
   }
   internal.stir();

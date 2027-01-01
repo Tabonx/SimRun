@@ -65,7 +65,7 @@ void SRMacInstallUI(JSValue *ui) {
     return commits + frames;
   };
   ui[@"transitioning"] = ^BOOL(void) {
-    return SRMacIsChoosing();
+    return SRMacIsChoosing() || SRPagesAct();
   };
   // screen(): the rectangle around all windows, in which frames and pictures are
   ui[@"screen"] = ^JSValue *(void) {

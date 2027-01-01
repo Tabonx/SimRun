@@ -1,11 +1,13 @@
 // webpage.js — what is on a web page. Its accessibility tree is in WebKit's own process, out of an app's reach, so
-// axweb.m runs this function in the page instead (in a JavaScript world of its own: the page can't see it).
+// web.m runs this function in the page instead (in a JavaScript world of its own: the page can't see it).
 //
-// Returns the elements a screen reader would stop at, as JSON: { n, role, name, value, id, states, box, seen }, in the
-// page's points. `seen` is the part of the box that what it scrolls in doesn't cut off. n names the DOM node for as long as
-// it exists. With `act`, clicks the element with that n or scrolls it into view.
+// Returns as JSON where on the page the view begins, on which sides the page has a scroller, and the elements a screen
+// reader would stop at: { x, y, right, bottom, elements: [{ n, role, name, value, id, picks, states, box, seen }] }, in the
+// page's points. `seen` is the part of the box that what it scrolls in doesn't cut off, and `picks` is true of a field for a
+// date or a time. n names the DOM node for as long as it exists. With `act`, clicks the element with that n or scrolls it
+// into view.
 const read = (n, act) => {
-  const nodes = globalThis.skyroomNodes ??= { number: new WeakMap(), byNumber: new Map(), last: 0 };
+  const nodes = globalThis.skyroomNodes ??= { number: new WeakMap(), byNumber: new Map(), last: Math.floor(Math.random() * 2 ** 50) };
   if (act) {
     const node = nodes.byNumber.get(n)?.deref(), e = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
     if (act === 'click') {
@@ -19,19 +21,19 @@ const read = (n, act) => {
   nodes.byNumber.clear();
   const out = [];
   const tidy = s => (s ?? '').replace(/\s+/g, ' ').trim();
-  const roles = { A: e => e.hasAttribute('href') && 'link', BUTTON: 'button', SUMMARY: 'button', SELECT: 'button', TEXTAREA: 'textbox',
+  const roles = { A: e => e.hasAttribute('href') && 'link', BUTTON: 'button', SUMMARY: 'button', SELECT: 'combobox', TEXTAREA: 'textbox',
                   H1: 'heading', H2: 'heading', H3: 'heading', H4: 'heading', H5: 'heading', H6: 'heading',
                   IMG: e => e.alt !== '' && 'image', VIDEO: 'element', AUDIO: 'element',
                   INPUT: e => ({ button: 'button', submit: 'button', reset: 'button', image: 'button', file: 'button', color: 'button',
-                                 checkbox: 'switch', radio: 'switch', range: 'slider', search: 'searchbox', hidden: null })[e.type] ??
+                                 checkbox: 'checkbox', radio: 'radio', range: 'slider', search: 'searchbox', hidden: null })[e.type] ??
                                 (e.type === 'hidden' ? null : 'textbox') };
   const aria = { button: 'button', link: 'link', heading: 'heading', img: 'image', image: 'image', textbox: 'textbox', searchbox: 'searchbox',
-                 switch: 'switch', checkbox: 'switch', radio: 'switch', menuitemcheckbox: 'switch', slider: 'slider', spinbutton: 'textbox',
-                 combobox: 'button', tab: 'button', menuitem: 'button', option: 'button' };
+                 switch: 'switch', checkbox: 'checkbox', radio: 'radio', menuitemcheckbox: 'checkbox', slider: 'slider', spinbutton: 'textbox',
+                 combobox: 'combobox', tab: 'tab', menuitem: 'button', option: 'button' };
   const roleOf = e => {
     const explicit = aria[e.getAttribute('role')];
     if (explicit) {
-      return /^(INPUT|TEXTAREA)$/.test(e.tagName) && explicit === 'button' ? 'textbox' : explicit;
+      return /^(INPUT|TEXTAREA)$/.test(e.tagName) && ['button', 'combobox'].includes(explicit) ? 'textbox' : explicit;
     }
     if (e.isContentEditable && !e.parentElement?.isContentEditable) {
       return 'textbox';
@@ -42,12 +44,12 @@ const read = (n, act) => {
   const nameOf = (e, role) => {
     const by = (e.getAttribute('aria-labelledby') ?? '').split(/\s+/).map(id => id && e.getRootNode().getElementById?.(id)?.textContent);
     const field = role === 'textbox' || role === 'searchbox';
-    return tidy(by.join(' ')) || tidy(e.getAttribute('aria-label')) || tidy(e.alt) || tidy([...(e.labels ?? [])].map(l => l.innerText).join(' ')) ||
+    return tidy(by.join(' ')) || tidy(e.getAttribute('aria-label')) || tidy(e.alt) || tidy([...(e.labels ?? [])].map(l => l.innerText.replace(e.innerText, '')).join(' ')) ||
            (e.tagName === 'INPUT' && role === 'button' ? tidy(e.value) || tidy(e.type) : '') ||
            (field || e.tagName === 'SELECT' ? tidy(e.placeholder) : tidy(e.innerText) || tidy(e.querySelector?.('[alt]')?.alt)) || tidy(e.title);
   };
   const valueOf = (e, role) => {
-    if (role === 'switch') {
+    if (['switch', 'checkbox', 'radio'].includes(role)) {
       return (e.checked ?? (e.getAttribute('aria-checked') === 'true')) ? '1' : '0';
     }
     if (e.tagName === 'SELECT') {
@@ -99,7 +101,7 @@ const read = (n, act) => {
       const role = roleOf(e);
       if (role && !(role === 'heading' && e.querySelector('a[href], button, input'))) {
         const pressed = e.getAttribute('aria-selected') ?? e.getAttribute('aria-pressed') ?? e.getAttribute('aria-current');
-        add(e, role, e.getBoundingClientRect(), at, { name: nameOf(e, role), value: valueOf(e, role), id: e.id,
+        add(e, role, e.getBoundingClientRect(), at, { name: nameOf(e, role), value: valueOf(e, role), id: e.id, picks: /^(date|datetime-local|month|time|week)$/.test(e.type),
           selected: !!pressed && pressed !== 'false', disabled: e.disabled === true || e.getAttribute('aria-disabled') === 'true',
           focused: e.ownerDocument.hasFocus() && e.getRootNode().activeElement === e });
         return;
@@ -129,6 +131,9 @@ const read = (n, act) => {
     const all = { x: -1e7, y: -1e7, width: 2e7, height: 2e7 };
     visit(document.body, { x: scrollX, y: scrollY, clip: all, placed: all, frame: all });
   }
-  return JSON.stringify(out);
+  const view = globalThis.visualViewport, root = document.documentElement;
+  const scrolls = (axis, length, seen) => length > Math.ceil(seen) && ![root, document.body].some(e => e && getComputedStyle(e)[`overflow${axis}`] === 'hidden');
+  return JSON.stringify({ x: view.pageLeft, y: view.pageTop, elements: out,
+                          right: scrolls('Y', root?.scrollHeight, view.height), bottom: scrolls('X', root?.scrollWidth, view.width) });
 };
 internal.webpageSource = `(${read})`;

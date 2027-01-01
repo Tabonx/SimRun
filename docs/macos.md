@@ -89,7 +89,11 @@ Scripts have the elements from `ax.m` and `menus.m`, the pictures come from `pic
   default `NSStatusItemUseControlCenter`, so each has one, in the hidden space and transparent. `status.m` lays them out where the menu
   bar is, so that menus and popovers open below them. Control Center would also open the window of a `MenuBarExtra`: the library does.
 - **Layers and fonts:** [inspect.md](inspect.md).
-- **Not read:** web pages, which are an element that says so, and what a view draws without telling accessibility.
+- **Web pages** are asked as in iOS apps ([scripting.md](scripting.md)). The library gets the place of an element in the page and works out that on the
+  screen from the web view's zoom, magnification and insets. What lies at the edge where the page has its scroller counts as covered, for the
+  scroller takes the click also while it is hidden. A page that doesn't answer within a second keeps the elements that it had, and the
+  snapshot says so.
+- **Not read:** what a view draws without telling accessibility.
 
 ## Clicks and keys
 
@@ -118,7 +122,7 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
 - **What nothing took:** a key, a click, a drag or the wheel that goes through all responders to `noResponderFor:`, a key that a text view
   drops, a drop that nothing takes, and a call that `leave.m` refuses are an error of the action. A click on a text or an image that
   nothing took is only a warning. If something drawn over a button takes the click itself, the script isn't told: SwiftUI draws both in
-  one view.
+  one view, and a web page isn't asked. Nor is it told of a key that a web page has no use for: WebKit hands that back whether the page listens to it or not.
 
 ## The rest of the Mac
 

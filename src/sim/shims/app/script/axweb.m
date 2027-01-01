@@ -1,38 +1,20 @@
 // axweb.m — a web view's elements. The accessibility tree of a web page is in WebKit's own process and only the system's
-// accessibility clients can reach it there (in the app it is one AXRemoteElement), so the page is asked itself:
-// js/webpage.js runs in it, in a JavaScript world of its own, and what it finds becomes accessibility elements of the
-// web view that ax.m collects like any others. Asking takes a round trip, so SRWebRefresh comes first.
+// accessibility clients can reach it there (in the app it is one AXRemoteElement), so the page is asked itself (script/web.m),
+// and what it finds becomes accessibility elements of the web view that ax.m collects like any others. Asking takes a round
+// trip, so SRWebRefresh comes first.
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
-#import <objc/runtime.h>
 #include "bindings.h"
 
 @interface SRWebElement : UIAccessibilityElement
 @property (nonatomic, weak) WKWebView *web;
-@property (nonatomic, copy) NSString *source;
 @property (nonatomic) NSNumber *number;
 @property (nonatomic) CGRect box, seen;   // on the page
 @end
 
-static void SRAskPage(WKWebView *web, NSString *source, void (^answer)(id)) {   // WebKit isn't linked
-  static WKContentWorld *world;   // WebKit makes another of that name, without the numbers, once nobody holds it
-  world = world ?: [NSClassFromString(@"WKContentWorld") worldWithName:@"SkyRoom"];
-  [web evaluateJavaScript:source inFrame:nil inContentWorld:world completionHandler:^(id result, NSError *error) {
-    NSData *json = [result isKindOfClass:NSString.class] ? [result dataUsingEncoding:NSUTF8StringEncoding] : nil;
-    answer(json ? [NSJSONSerialization JSONObjectWithData:json options:NSJSONReadingFragmentsAllowed error:NULL] : nil);
-  }];
-}
-
 @interface WKWebView (SkyRoom)
-- (void)_doAfterNextPresentationUpdate:(void (^)(void))update;
 - (UIView *)_currentContentView;
 @end
-
-static int gActing;
-
-BOOL SRWebActs(void) {
-  return gActing > 0;
-}
 
 @implementation SRWebElement
 - (CGRect)onScreen:(CGRect)box {
@@ -48,17 +30,10 @@ BOOL SRWebActs(void) {
   return CGPointMake(CGRectGetMidX(f), CGRectGetMidY(f));
 }
 - (BOOL)act:(NSString *)what {
-  WKWebView *web = self.web;
-  if (!web) {
-    return NO;
+  if (self.web) {
+    SRActOnPage(self.web, self.number, what);
   }
-  gActing++;
-  SRAskPage(web, [NSString stringWithFormat:@"%@(%@, '%@')", self.source, self.number, what], ^(id result) {
-    [web _doAfterNextPresentationUpdate:^{
-      gActing--;
-    }];
-  });
-  return YES;
+  return self.web != nil;
 }
 - (BOOL)accessibilityActivate {
   return [self act:@"click"];
@@ -68,21 +43,20 @@ BOOL SRWebActs(void) {
 }
 @end
 
+NSString *SRWebNode(id element) {
+  return [element isKindOfClass:SRWebElement.class] ? [(SRWebElement *)element number].stringValue : nil;
+}
 CGRect SRWebSeen(id element) {
   return [element onScreen:[element seen]];
-}
-
-static const char kElements;
-
-NSArray *SRWebElements(UIView *web) {
-  return objc_getAssociatedObject(web, &kElements);
 }
 
 static UIAccessibilityTraits SRTraitsOf(NSDictionary *e) {
   static NSDictionary<NSString *, NSNumber *> *byRole;
   byRole = byRole ?: @{ @"button": @(UIAccessibilityTraitButton), @"link": @(UIAccessibilityTraitLink), @"heading": @(UIAccessibilityTraitHeader),
                         @"image": @(UIAccessibilityTraitImage), @"text": @(UIAccessibilityTraitStaticText), @"slider": @(UIAccessibilityTraitAdjustable),
-                        @"switch": @(UIAccessibilityTraitToggleButton), @"textbox": @(kSRTraitTextEntry),
+                        @"switch": @(UIAccessibilityTraitToggleButton),
+                        @"checkbox": @(UIAccessibilityTraitToggleButton), @"radio": @(UIAccessibilityTraitToggleButton),
+                        @"combobox": @(UIAccessibilityTraitButton), @"tab": @(UIAccessibilityTraitButton), @"textbox": @(kSRTraitTextEntry),
                         @"searchbox": @(kSRTraitTextEntry | UIAccessibilityTraitSearchField) };
   UIAccessibilityTraits t = byRole[e[@"role"]].unsignedLongLongValue;
   t |= [e[@"selected"] boolValue] ? UIAccessibilityTraitSelected : 0;
@@ -91,56 +65,19 @@ static UIAccessibilityTraits SRTraitsOf(NSDictionary *e) {
   return t;
 }
 
-static CGRect SRBox(NSDictionary *r) {
-  return CGRectMake([r[@"x"] doubleValue], [r[@"y"] doubleValue], [r[@"width"] doubleValue], [r[@"height"] doubleValue]);
-}
-
-static void SRUpdate(WKWebView *web, NSString *source, NSArray<NSDictionary *> *found) {
-  NSMutableDictionary<NSNumber *, SRWebElement *> *known = [NSMutableDictionary dictionary];
-  for (SRWebElement *e in SRWebElements(web)) {
-    known[e.number] = e;
-  }
-  NSMutableArray *elements = [NSMutableArray array];
-  for (NSDictionary *f in found) {
-    SRWebElement *e = known[f[@"n"]];
+void SRWebRefresh(NSArray<UIView *> *webs, NSString *source, void (^done)(void)) {
+  SRAskPages(webs, source, ^id(WKWebView *web, NSDictionary *found, SRWebElement *e) {
     if (!e) {
       e = [[SRWebElement alloc] initWithAccessibilityContainer:[web _currentContentView]];
       e.web = web;
-      e.source = source;
-      e.number = f[@"n"];
+      e.number = found[@"n"];
     }
-    e.accessibilityLabel = f[@"name"];
-    e.accessibilityValue = f[@"value"];
-    e.accessibilityIdentifier = f[@"id"];
-    e.accessibilityTraits = SRTraitsOf(f);
-    e.box = SRBox(f[@"box"]);
-    e.seen = SRBox(f[@"seen"]);
-    [elements addObject:e];
-  }
-  objc_setAssociatedObject(web, &kElements, elements, OBJC_ASSOCIATION_RETAIN);
-}
-
-void SRWebRefresh(NSArray<UIView *> *webs, NSString *source, void (^done)(void)) {
-  __block BOOL finished = NO;
-  __block NSUInteger left = webs.count;
-  void (^finish)(void) = ^{
-    if (!finished) {
-      finished = YES;
-      done();
-    }
-  };
-  for (WKWebView *web in webs) {
-    // a page that has just loaded is laid out before the web view zooms to it: ask once the screen has caught up
-    [web _doAfterNextPresentationUpdate:^{
-      SRAskPage(web, [source stringByAppendingString:@"()"], ^(id found) {
-        if ([found isKindOfClass:NSArray.class]) {
-          SRUpdate(web, source, found);
-        }
-        if (--left == 0) {
-          finish();
-        }
-      });
-    }];
-  }
-  SRScriptAfterReal(1000, finish);   // a page that hangs
+    e.accessibilityLabel = found[@"name"];
+    e.accessibilityValue = found[@"value"];
+    e.accessibilityIdentifier = found[@"id"];
+    e.accessibilityTraits = SRTraitsOf(found);
+    e.box = SRPageBox(found[@"box"]);
+    e.seen = SRPageBox(found[@"seen"]);
+    return e;
+  }, done);
 }

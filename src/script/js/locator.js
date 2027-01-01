@@ -291,7 +291,7 @@ class Locator {
       if (front && native.ax.raise?.(e.ref)) {
         const window = internal.windowOf(e);
         raised = e.ref;
-        place = { window, at: elements.filter(e => internal.windowOf(e) === window).indexOf(e), looks: internal.looks(e) };
+        place = !internal.isOnPage(e) && { window, at: elements.filter(e => internal.windowOf(e) === window).indexOf(e), looks: internal.looks(e) };
         return { done: false, why: 'its window is coming to the front' };
       }
       if (aimed) {

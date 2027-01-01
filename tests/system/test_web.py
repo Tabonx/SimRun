@@ -167,6 +167,19 @@ class Page(AppTest):
             await button('Far').tap();
             return hits()"""), "far,small,far,")
 
+    def test_ref_stays_with_its_node(self):
+        kept = self.show("<button>Delete</button><button id=go>Go on</button>", """
+            const refs = async () => Promise.all((await app.getByRole('button').all()).map(async b => (await b.info()).ref));
+            const old = await refs();
+            await web.evaluate(() => { document.body.style.display = 'none'; });
+            await expect(app.getByRole('button')).toHaveCount(0);
+            await web.evaluate(() => { document.body.style.display = ''; });
+            const again = await refs();
+            await web.evaluate(() => { document.body.innerHTML = '<button>Delete</button><button id=go>Delete account</button>'; });
+            await button('Delete account').waitFor();
+            return [old.join() === again.join(), (await refs()).filter(ref => old.includes(ref)).length].join()""")
+        self.assertEqual(kept, "true,0")
+
     def test_an_option_is_chosen_in_the_menu(self):
         self.assertEqual(self.show("<select><option value=a>Apple<option value=b>Banana</select>", """
             await app.getByRole('button').filter({ hasText: 'Apple' }).tap();

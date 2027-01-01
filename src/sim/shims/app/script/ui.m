@@ -183,7 +183,7 @@ void SRInstallUIBindings(JSValue *native) {
   // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet;
   // or SpringBoard, while it is what is shown, has such an animation or an icon to draw
   ui[@"transitioning"] = ^BOOL(void) {
-    return SRTransitioning() || SRStatusBarSettling() || SRWebActs() || (SRSpringBoardIsShown() && SRSpringBoardTransitioning(YES));
+    return SRTransitioning() || SRStatusBarSettling() || SRPagesAct() || (SRSpringBoardIsShown() && SRSpringBoardTransitioning(YES));
   };
   ui[@"handlingInput"] = ^BOOL(void) {
     return SRHIDHoldsTouches() || SRKeyboardWorks();

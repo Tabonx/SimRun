@@ -37,6 +37,7 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
 - **States:** `selected`, `disabled`, `focused`, and `offscreen` (only with `all`).
 - **Refs:** a ref names the same element in later snapshots for as long as the element exists. When the element is
   gone, one that looks the same (role, name and id, or role and id) takes the ref over.
+  On a web page it has to be the same node: what the page puts in its place has a new ref.
   In a list of a macOS app it has to be in the same row: one that left the list and came back has new refs. With `id: \.offset` a row is its number, whatever it shows.
   What is in the columns of an `NSBrowser` has other refs in each snapshot: find it with a locator.
 - **Parts:** the lines indented under an element are other things to tap within it, which the app merged into one

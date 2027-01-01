@@ -18,12 +18,13 @@
 // What a ref was last seen as: ref -> { role, name, id, row, window }.
 const seen = new Map();
 const looks = e => `${e.role}\0${e.name}\0${e.id}`;
-const signature = e => `${looks(e)}\0${e.row ?? ''}`;   // a row, and what is in it, is like no other
+const signature = e => `${looks(e)}\0${e.row ?? ''}`;   // a row, what is in it, and a node of a web page are like no other
 const windowOf = e => e.groups?.[0]?.window;
+const isOnPage = e => e.groups.some(g => g.kind === 'webView');
 const kin = e => e.id && `${e.role}\0${e.id}\0${e.row ?? ''}`;   // looks different but has the same identifier: "Mark as (not) done"
 internal.signatureOf = ref => seen.has(ref) ? signature(seen.get(ref)) : undefined;
 internal.roleOf = ref => seen.get(ref)?.role;
-Object.assign(internal, { looks, signature, windowOf });
+Object.assign(internal, { looks, signature, windowOf, isOnPage });
 
 // Before the first look at the elements: turn on UIKit's accessibility support (axload.m). SwiftUI finishes its elements
 // in a turn of the run loop after it is first asked for them, so the first look is over once two looks in a row, a frame
