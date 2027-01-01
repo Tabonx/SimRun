@@ -84,7 +84,7 @@ pictures are the Simulator's pixel for pixel on iOS 27.3. Only in Tinted Light, 
 
 ## Not supported
 
-- Calendars, reminders and tracking: answered as without SpringBoard.
+- Tracking: answered as without SpringBoard.
 - The photo alert has no preview of the library, the location alert no map.
 - The alert about a new icon has no picture of it: CoreServicesUIAgent draws that one.
 - The wallpaper is a color or a picture (`home-wallpaper`), black by default, and is behind the Home Screen only: PosterBoard

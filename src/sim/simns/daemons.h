@@ -37,6 +37,8 @@ static const daemon_spec_t kDaemons[] = {
   { "com.apple.assetsd", "tccd" },
   { "com.apple.calaccessd", "tccd", .flags = ContainerOnly, .home = "Library/SkyRoom/Calendar" },
   { "com.apple.remindd", "tccd", .flags = ContainerOnly, .home = "Library/SkyRoom/Reminders" },
+  { "com.apple.financed", "tccd", .flags = ContainerOnly, .home = "Library/SkyRoom/Finance" },
+  { "com.apple.StatusKitAgent", "tccd", .flags = ContainerOnly, .home = "Library/SkyRoom/StatusKit" },
   { "com.apple.webinspectord", "webinspectord" },
   { "com.apple.sharingd", "sharingd", .service = "com.apple.sharing.sharesheet" },   // every text field asks for another service
   { "com.apple.TextInput.kbd" },

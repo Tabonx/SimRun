@@ -116,6 +116,10 @@ static SRTCCRight app_right(const SRTCCService *s) {
   NSNumber *right = decision ? answers()[decision] : nil;
   return right ? (SRTCCRight)right.intValue : SRTCCEntitled(s) ? SRTCCAllowed : SRTCCUndetermined;
 }
+static BOOL may_ask(const SRTCCService *s) {
+  SRTCCRight own = app_right(s);
+  return own == SRTCCUndetermined || (own == SRTCCWriteOnly && s->wanted == SRTCCAllowed);
+}
 static void remember(const SRTCCService *s, SRTCCRight right) {
   NSString *p = decisions_path();
   NSMutableDictionary *d = [decisions() mutableCopy];
@@ -143,7 +147,7 @@ static BOOL usage_missing(const SRTCCService *s) {
   [warned ?: (warned = [NSMutableSet set]) addObject:@(s->service)];
   os_unfair_lock_unlock(&lock);
   if (first) {
-    fprintf(stderr, "[tcc] %s asked for %s without %s in its Info.plist: iOS would end the app here; SkyRoom denies it\n",
+    fprintf(stderr, "[tcc] %s asked for %s without %s in its Info.plist: SkyRoom denies it, iOS may also end the app\n",
                      getprogname(), s->service, s->usageKey);
   }
   return YES;
@@ -196,10 +200,12 @@ void SRTCCForgetAll(void) {
 }
 
 static void request_right(const SRTCCService *s, BOOL sync, xpc_object_t message, SRTCCDone done) {
-  if (SRSpringBoardOn() && app_right(s) == SRTCCUndetermined && !usage_missing(s)) {
+  if (SRSpringBoardOn() && may_ask(s) && !usage_missing(s)) {
     dispatch_semaphore_t answered = sync ? dispatch_semaphore_create(0) : NULL;
     SRTCCAskUser(s, message, ^(SRTCCRight right, xpc_object_t reply) {
-      remember(s, right);
+      if (right != SRTCCDenied || app_right(s) != SRTCCWriteOnly) {   // it keeps what it had before it asked for more
+        remember(s, right);
+      }
       if (right >= SRTCCAllowed) {
         request_right(s, YES, NULL, ^(SRTCCRight all, xpc_object_t unused) {
           done(all, all == right ? reply : NULL);
@@ -219,8 +225,9 @@ static void request_right(const SRTCCService *s, BOOL sync, xpc_object_t message
   }
   void (^finish)(const char *) = ^(const char *mac) {
     SRTCCRight own = app_right(s), right = SRTCCDenied;
-    if (!strcmp(mac, SRPV_AUTHORIZED) && own != SRTCCDenied && (own != SRTCCUndetermined || !usage_missing(s))) {
-      right = own != SRTCCUndetermined ? own : s->wanted ?: SRTCCAllowed;
+    BOOL asks = may_ask(s);
+    if (!strcmp(mac, SRPV_AUTHORIZED) && own != SRTCCDenied && !(asks && usage_missing(s))) {
+      right = asks ? s->wanted ?: SRTCCAllowed : own;
       remember(s, right);
     }
     LOG("%s: SkyRoom's permission %s; the app is %s\n", s->service, mac, right == SRTCCDenied ? "denied" : "allowed");

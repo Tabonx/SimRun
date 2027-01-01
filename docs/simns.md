@@ -50,9 +50,10 @@ the default is in `daemons.h`) makes its ports, so messages wait there, and star
 - simns ends its daemons when the server goes away. Those that ignore SIGTERM are killed after 1 s.
 - **SpringBoard's own** (`ShellOnly`) are found only by SpringBoard and its helpers. `SIMNS_MSG_DECLARE` has an app own a name
   before the process that will check it in runs ([springboard.md](springboard.md)).
-- **A container's own** (`home`): storekitd, calaccessd and remindd keep the data of all apps together, but each profile has a
-  container. One runs for the container with a directory in it as its home (`Library/SkyRoom/Calendar/<runtime build>`), until its
-  last app ends. storekitd does so only if there is a file `on` in the directory. The others are never shared (`ContainerOnly`).
+- **A container's own** (`home`): storekitd, calaccessd, remindd, financed and StatusKitAgent keep the data of all apps
+  together, but each profile has a container. One runs for the container with a directory in it as its home
+  (`Library/SkyRoom/Calendar/<runtime build>`), until its last app ends. storekitd does so only if there is a file `on` in the
+  directory. The others are never shared (`ContainerOnly`).
 
 | Daemon | What needs it |
 |---|---|

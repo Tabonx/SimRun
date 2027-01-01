@@ -15,6 +15,7 @@ speaks the daemon's XPC protocol (`SRStandInFor` in `services.m`), so the framew
 | storekitd | the runtime's, one per profile that tests purchases | needs an app's record (`storekitd.dylib`) and its XPC service |
 | contactsd, assetsd | the runtime's | need only tccd's consent and the types of files |
 | calaccessd, remindd | the runtime's, one of each per app container that uses EventKit | need tccd's answers, and would share their data between all apps and profiles |
+| financed, StatusKitAgent | the runtime's, one of each per app container that uses them | as above. Wallet ends without the first, a conversation in Messages hangs without the second |
 | sharingd | the runtime's | `sharingd.dylib` ends its endless search for other apps' extensions |
 | SharingUIService, SafariViewService | their views, in the app | are apps that SpringBoard would host in the app's window |
 | usernotificationsd | stand-in | keeps its records by those of LaunchServices and SpringBoard |
@@ -75,6 +76,7 @@ A Simulator process can read the identifiers of the Mac: in the Simulator Mobile
 - They are in the app's container, but for the location's, which is locationd's and the same in all profiles.
 - EventKit's questions come to tccd from calaccessd, so the app itself asks first (`events.m`) and calaccessd is told the answer
   (`tccd.dylib`).
+- remindd keeps its own settings with those of all apps, such as the default list chosen in Apple's Reminders.
 - The camera and the microphone also need SkyRoom's own permission on the Mac.
 - An app of the system has those of them that its entitlements say (`com.apple.private.tcc.allow`), without asking.
 

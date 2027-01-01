@@ -181,7 +181,7 @@ static NSDictionary *Permissions(NSDictionary<NSString *, NSString *> *rights) {
   NSUInteger denied = 0, allowed = 0;
   for (NSString *service in [rights.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
     NSString *right = rights[service];
-    BOOL no = [right isEqualToString:@"denied"], yes = [@[ @"allowed", @"limited" ] containsObject:right];   // or only while in use, for location-always
+    BOOL no = [right isEqualToString:@"denied"], yes = [@[ @"allowed", @"limited", @"write-only" ] containsObject:right];   // or only while in use, for location-always
     denied += no;
     allowed += yes;
     NSDictionary * (^act)(NSString *) = ^(NSString *action) {

@@ -66,6 +66,13 @@ class Calendars(AppTest):
         self.eval("springboard.getByRole('button', { name: 'Allow', exact: true }).tap()")
         self.wait("asked: true, calendar 4, reminders 0")
         self.tap("Ask for the calendar")
+        self.eval("springboard.getByRole('button', { name: 'Allow Full Access' }).waitFor()")
+        self.again("--set", "springboard=on")   # before there is an answer
+        self.assertEqual(self.tell("Ask to add events"), "asked: true, calendar 4, reminders 0")
+        self.tap("Ask for the calendar")
+        self.eval("springboard.getByRole('button', { name: /Don.t Allow/ }).tap()")
+        self.wait("asked: false, calendar 4, reminders 0")
+        self.tap("Ask for the calendar")
         self.eval("springboard.getByRole('button', { name: 'Allow Full Access' }).tap()")
         self.wait("asked: true, calendar 3, reminders 0")
 

@@ -6,6 +6,7 @@
 # check: covers=SwiftUI:src/sim/shims/app/system/links.m covers=UIKit:src/sim/shims/app/system/links.m
 # check: covers=Location:src/sim/shims/app/system/location.m,src/sim/shims/locationd/
 # check: covers=Library:src/sim/shims/app/system/media.m,src/sim/shims/app/system/health.m,src/sim/shims/app/system/privacy.m,src/sim/shims/app/tcc/,src/sim/shims/tccd/
+# check: covers=Apple:src/sim/simns/daemons.h
 # check: covers=Calendars:src/sim/shims/app/system/events.m,src/sim/shims/app/system/privacy.m,src/sim/shims/app/tcc/,src/sim/shims/tccd/
 # check: covers=Library:src/host/skyroomd/sim2host/privacyhost,include/privacy.h covers=Notifications:src/sim/shims/app/system/notifications.m
 # check: covers=Settings:src/sim/shims/app/settings/ covers=StatusBar:src/sim/shims/app/statusbar/,src/host/skyroomd/device/environment

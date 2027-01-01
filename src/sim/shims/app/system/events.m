@@ -20,12 +20,8 @@ static void Ask(SRTCCService question, const char *usageBefore17, BOOL sync, voi
   if ([NSBundle.mainBundle objectForInfoDictionaryKey:@(usageBefore17)]) {
     asked->usageKey = usageBefore17;
   }
-  SRTCCDecide(asked->service, SRTCCUndetermined);
   SRTCCRegister(asked);
   SRTCCRequest(asked->service, sync, ^(SRTCCRight given) {
-    if (given == SRTCCDenied && right == SRTCCWriteOnly) {
-      SRTCCDecide(asked->service, right);
-    }
     done();
   });
 }

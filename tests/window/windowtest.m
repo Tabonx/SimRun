@@ -372,6 +372,7 @@ static void TestRows(void) {
   Expect(!Row(@{ @"settings": turned, @"stays": @"" }, @"Orientation")[@"note"] && !Row(@{ @"settings": @{}, @"stays": @"portrait" }, @"Orientation")[@"note"], @"an app that is as the device is held is said to stay");
   Expect(!Row(@{}, @"Appearance") && [Row(@{}, @"Permissions")[@"value"] isEqual:@"Not known"], @"an app that has told nothing");
   Expect([Row(@{ @"privacy": @{ @"location": @"allowed", @"location-always": @"only while in use" } }, @"Permissions")[@"value"] isEqual:@"1 allowed"], @"one permission counts twice");
+  Expect([Row(@{ @"privacy": @{ @"calendar": @"write-only" } }, @"Permissions")[@"value"] isEqual:@"1 allowed"], @"a permission only to add isn't counted");
   Expect(!SRConditionStep(@"larger", settings) && !SRConditionStep(@"smaller", @{ @"text-size": @"extra-small" }), @"text beyond the last size");
   Expect([SRConditionStep(@"right", @{ @"orientation": @"landscape-left" }) isEqual:@{ @"set": @{ @"orientation": @"default" } }], @"turned back");
   Expect([SRConditionStep(@"slow", @{ @"animations": @"instant" }) isEqual:@{ @"set": @{ @"animations": @"0.1" } }]
