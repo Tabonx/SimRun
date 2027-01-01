@@ -200,6 +200,10 @@ await fails(() => app.scrollTo(app.getByText('Line 90')), /isn't on the way to t
 await app.scrollTo(app.getByText('Line 60'));
 await expect(app.getByText('Line 60')).toBeVisible();
 await app.scrollTo(app.getByText('Line 2', { exact: true }));
+await open('lateRows');   // none is passed, on the way down or up
+await app.scrollTo(app.getByText('Late 21'));
+await app.scrollTo(app.getByText('Late 13'));
+await get('window', 'Late').close();
 
 // ---- what takes no click, key, date or file although it looks as if it did
 await open('openWindow:', 'covered');

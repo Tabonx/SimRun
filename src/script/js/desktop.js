@@ -158,13 +158,13 @@ internal.adjust = async (locator, e, text, timeout) => {
 };
 
 internal.ofWhat = ' of what scrolls in the key window';
-// The parts of the key window that scroll, first down and then up: a list may stand anywhere.
+// The parts of the key window that scroll, first down and then up: a list may stand anywhere. What comes late is seen on the way up.
 internal.scrollable = () => {
   const areas = native.ui.scrollable();
   if (!areas.length) {
     throw new Error('nothing in the key window scrolls');
   }
-  return areas.flatMap(([x, y]) => [[x, y, 'bottom'], [x, y, 'top']]);
+  return areas.flatMap(([x, y]) => [[x, y, 'bottom', 50], [x, y, 'top']]);
 };
 
 const windowOf = async (action, locator, opts) => {

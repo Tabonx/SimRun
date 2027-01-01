@@ -313,6 +313,17 @@ extension Probe {
     kept.append(w)
   }
   // A popover from the window with the title
+  @objc static func lateRows() {
+    let w = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 200, height: 120), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    w.isReleasedWhenClosed = false
+    w.title = "Late"
+    let scroll = NSScrollView()
+    scroll.documentView = LateRows()
+    scroll.contentView.postsBoundsChangedNotifications = true
+    NotificationCenter.default.addObserver(scroll.documentView!, selector: #selector(LateRows.scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+    w.contentView = scroll
+    w.makeKeyAndOrderFront(nil)
+  }
   @objc static func pop(_ title: String) {
     let popover = NSPopover()
     popover.behavior = .transient
@@ -383,6 +394,28 @@ struct DragLabel<View: NSTextField>: NSViewRepresentable {
   }
   func updateNSView(_ view: View, context: Context) {}
 }
+// Only the rows in sight exist, and they come 70 ms after each page.
+final class LateRows: NSView {
+  override var isFlipped: Bool { true }
+
+  init() {
+    super.init(frame: NSRect(x: 0, y: 0, width: 180, height: 40 * 24))
+    for i in 0..<40 {
+      let row = NSTextField(labelWithString: "Late \(i + 1)")
+      row.frame = NSRect(x: 10, y: i * 24, width: 160, height: 20)
+      addSubview(row)
+    }
+    scrolled()
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  @objc func scrolled() {
+    NSObject.cancelPreviousPerformRequests(withTarget: self)
+    subviews.forEach { $0.isHidden = true }
+    perform(#selector(come), with: nil, afterDelay: 0.07)
+  }
+  @objc func come() { subviews.forEach { $0.isHidden = !$0.frame.intersects(visibleRect) } }
+}
+
 struct ListsView: View {
   @State var order = ["One", "Two", "Three", "Four"]
   @State var taken: [String] = []
