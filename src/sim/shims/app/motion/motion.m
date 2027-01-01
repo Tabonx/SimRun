@@ -12,10 +12,9 @@
 // Env: MOTION_VERBOSE=1, MOTION_DISABLE=1, MOTION_POSE=screen (default) | upright | flat.
 #import <Foundation/Foundation.h>
 #import "hook.h"
-#import <CoreMotion/CoreMotion.h>   // types only: CoreMotion isn't linked, its classes are looked up when it loads
+#import <CoreMotion/CoreMotion.h>   // types only: CoreMotion isn't linked, its classes are looked up at their first use
 #import <objc/runtime.h>
 #import <objc/message.h>
-#include <mach-o/dyld.h>
 #include <os/lock.h>
 #include <math.h>
 #include <xpc/xpc.h>
@@ -682,26 +681,14 @@ static void patch_manager(Class C) {
 }
 
 // ---------------------------------------------------------------- setup
-// CoreMotion is often loaded after us (by the app's first use of a framework that links it): patch when its classes
-// show up. An add-image callback can come before the image's classes are registered: look again with each image.
-static void image_loaded(const struct mach_header *mh, intptr_t slide) {
-  static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
-  static BOOL done;
-  os_unfair_lock_lock(&lock);
-  Class c = done ? Nil : objc_getClass("CMMotionManager");
-  if (c) {
-    done = YES;
-    if (samples_known()) {
-      patch_manager(c);
-    }
-  }
-  os_unfair_lock_unlock(&lock);
-}
-
 void SRMotionStart(void) {
   gVerbose = getenv("MOTION_VERBOSE") != NULL;
   const char *pose = getenv("MOTION_POSE");
   gPose = !pose ? kPoseScreen : !strcmp(pose, "flat") ? kPoseFlat : !strcmp(pose, "upright") ? kPoseUpright : kPoseScreen;
   gHostQ = dispatch_queue_create("com.tabonx.skyroom.motion", DISPATCH_QUEUE_SERIAL);
-  _dyld_register_func_for_add_image(image_loaded);
+  SRWhenUsed("CMMotionManager", ^(Class manager) {
+    if (samples_known()) {
+      patch_manager(manager);
+    }
+  });
 }
