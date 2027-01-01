@@ -305,11 +305,6 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   return list;
 }
 
-- (NSDictionary *)planFor:(TestTarget *)target {
-  NSMutableDictionary *plan = [@{ @"bundle": target.bundle, @"module": target.module } mutableCopy];
-  return plan;
-}
-
 // UI tests: how the runner has SkyRoom launch the app they test.
 - (NSDictionary *)automationFor:(TestTarget *)target profile:(NSString *)profile clock:(NSString *)clock {
   NSString *insert;
@@ -339,7 +334,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   NSString *base = [_directory stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
   NSString *events = [base stringByAppendingString:@".events"], *planFile = [base stringByAppendingString:@".json"],
            *clock = [base stringByAppendingString:@".clock"];
-  NSMutableDictionary *plan = [[self planFor:target] mutableCopy];
+  NSMutableDictionary *plan = [@{ @"bundle": target.bundle, @"module": target.module } mutableCopy];
   [plan addEntriesFromDictionary:overrides];
   plan[@"events"] = events;
   plan[@"attachments"] = self.options[@"attachments"] && target.isMac ? _directory : self.options[@"attachments"];   // where a macOS app may write

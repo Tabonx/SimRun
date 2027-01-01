@@ -46,7 +46,9 @@ NSArray<NSString *> *SRValuesOf(NSArray<NSString *> *env, NSString *name) {
 
 - (void)conditionsChanged:(NSNotification *)n {
   NSDictionary *location = n.userInfo[@"location"], *rights = n.userInfo[@"privacy"];
-  SRRequest *teller = [_runs.running filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"session == %@", n.object]].firstObject;
+  SRRequest *teller = [_runs.running filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRequest *r, id b) {
+    return r.session == n.object;
+  }]].firstObject;
   if (location) {
     _simns[teller.runtimeRoot].location = location.count ? location : nil;
   }
