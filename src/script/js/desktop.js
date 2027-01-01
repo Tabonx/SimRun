@@ -164,7 +164,7 @@ internal.scrollable = () => {
   if (!areas.length) {
     throw new Error('nothing in the key window scrolls');
   }
-  return areas.flatMap(([x, y]) => [[x, y, 'bottom'], [x, y, 'top']]);
+  return areas.flatMap(([x, y, spot]) => [[x, y, 'bottom', spot], [x, y, 'top', spot]]);
 };
 
 const windowOf = async (action, locator, opts) => {

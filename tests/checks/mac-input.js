@@ -197,10 +197,14 @@ await text.fill('it works again');
 // ---- a list, of which a part exists
 await fails(() => app.getByText('Line 60').tap(soon), /app\.scrollTo\(locator\) finds a row/);
 await fails(() => app.scrollTo(app.getByText('Line 90')), /isn't on the way to the end of what scrolls in the key window/);
-await app.scrollTo(app.getByText('Line 60'));
+const there = app.scrollTo(app.getByText('Line 60'));
+await sleep(50);
+probe('lateRows');   // to the left of it, from where x and y count
+await there;
 await expect(app.getByText('Line 60')).toBeVisible();
+await get('window', 'Late').close();
 await app.scrollTo(app.getByText('Line 2', { exact: true }));
-await open('lateRows');   // none is passed, on the way down or up
+probe('lateRows');   // none is passed, on the way down or up
 await app.scrollTo(app.getByText('Late 21'));
 await app.scrollTo(app.getByText('Late 13'));
 await get('window', 'Late').close();
