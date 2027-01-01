@@ -26,13 +26,13 @@ extern int SLSNewWindowWithOpaqueShapeAndContext(int cid, int type, void *shape,
 @end
 
 static uint64_t gSpace;   // on no display
-NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around) {
+NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around, CGRect *shown) {
   uint64_t set = 0, clear = 0;
   int cid = SLSMainConnectionID();
   // the window server would hide those of an app that says it is hidden, if it weren't for the space
   NSArray *ordered = gSpace && !NSApp.hidden ? CFBridgingRelease(SLSCopyWindowsWithOptionsAndTags(cid, 0, (__bridge CFArrayRef)@[ @(gSpace) ], 2, &set, &clear)) : @[];
   NSMutableArray *seen = [NSMutableArray array];
-  *around = CGRectNull;
+  *around = *shown = CGRectNull;
   for (NSNumber *window in ordered) {
     CGRect bounds = CGRectZero;
     float alpha = 0;
@@ -49,6 +49,12 @@ NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around) {
     if (alpha > 0 && !CGRectIsEmpty(bounds)) {
       [seen addObject:window];
       *around = CGRectUnion(*around, bounds);
+      CGDirectDisplayID displays[16];
+      uint32_t count = 0;
+      CGGetDisplaysWithRect(bounds, 16, displays, &count);
+      for (uint32_t i = 0; i < count; i++) {
+        *shown = CGRectUnion(*shown, CGRectIntersection(bounds, CGDisplayBounds(displays[i])));
+      }
     }
   }
   return seen;

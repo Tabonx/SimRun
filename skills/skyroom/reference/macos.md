@@ -10,7 +10,7 @@ skyroom eval MyApp -p my-task --snapshot 'await app.press("Meta+,")'      # open
 skyroom reload MyApp -p my-task                                           # after an edit: build.md
 ```
 
-- **Leave out `--clock` and `--device`.** They are for iOS apps, and so are `eval --video` and all settings
+- **Leave out `--clock` and `--device`.** They are for iOS apps, and so are all settings
   but the appearance. The error says so.
 - **A relaunch** keeps the data, but not the screen: go back to it.
 - **What the app doesn't get:** an iCloud account, permissions, its extensions, sound. Everything it asks of these fails at once.
@@ -28,6 +28,8 @@ skyroom reload MyApp -p my-task                                           # afte
 - Coordinates, also of `clip`, begin at the upper left corner of the rectangle around all windows. `app.screen()` is its size.
 - More roles: `checkbox`, `radio`, `combobox`, `spinbutton`, `progressbar`, `disclosure`, `row`, `columnheader`, `menuitem`, `tooltip`.
 - A `row` is named after its texts, and its other controls are inside it: `app.getByRole("row", { name: "Letter" }).getByRole("checkbox")`. Only visible rows are listed: `table (20 of 500 rows):`.
+- `eval --video` and `--sheet` film what a screenshot shows: all windows, menus, popovers and tooltips, without the pointer. Windows open and close at once,
+  without macOS's animation.
 - `app.snapshot({ menuBar: true })` lists the menu bar instead: `menuitem "Send" shortcut=Meta+Shift+S disabled`.
   `app.getByRole("menuitem")` finds the items of an open menu or, if none is open, of the menu bar. `tap()` on one of the menu bar,
   also in a submenu, needs no menu opened first.

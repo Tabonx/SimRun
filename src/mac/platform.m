@@ -84,6 +84,10 @@ BOOL SRHandleMessage(mach_msg_header_t *h) {
     SRMacPicture(h->msgh_remote_port);
     return YES;
   }
+  if (h->msgh_id == SR_MSG_WINDOWS && MACH_PORT_VALID(h->msgh_remote_port)) {
+    SRMacSendWindows(h->msgh_remote_port);
+    return YES;
+  }
   return NO;
 }
 

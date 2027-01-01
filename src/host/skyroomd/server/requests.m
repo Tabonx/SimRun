@@ -130,7 +130,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
 
       // Runs JavaScript in the app, once that is usable: { log } and { warning } as they come, { snapshot } the screen as text at the end,
       // then { result: string }, as JSON with json, or { exception, code }. timeout 0: none. Hanging up ends the script. video, sheet: where to
-      // put a film of it and a sheet of its frames; the last reply then has recording: { video?, sheet?, frames, seconds } or { error }.
+      // put a film of it and a sheet of its frames; the last reply then has recording: { video?, sheet?, frames, seconds, warning? } or { error }.
       @"eval": Action(@selector(evalRequest:client:), @{
         @"instance": String, @"profile?": String, @"source": String, @"cwd?": String, @"timeout?": Number,
         @"json?": Bool, @"snapshot?": Bool, @"video?": String, @"sheet?": String,

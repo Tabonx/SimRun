@@ -1,5 +1,6 @@
 #pragma once
 #import "session.h"
+#import <IOSurface/IOSurfaceObjC.h>
 
 @interface SRSession (Screenshot)
 - (void)copyScreenshot;
@@ -8,4 +9,9 @@
 // (public.png or public.jpeg), `scale` pixels a point, 0 or too many for as many as it has. `done` is called on any thread, as encoding
 // takes long enough to hold up other apps, with the scale it has got, or with nil and why.
 - (void)takeScreenshot:(NSString *)type scale:(double)scale clip:(CGRect)clip then:(void (^)(NSData *image, double scale, NSString *why))done;
+- (mach_port_t)copyAppPort;                           // a send right to ask a macOS app, 0 before it has launched
 @end
+
+// What the window server has composed of the windows of a macOS app right now, nil if none is open, and where that is on the display, in
+// pixels. Not `seen`: a window is open, but there is no picture. NO: the app doesn't answer. Not on the main thread.
+BOOL SRCopyWindows(mach_port_t app, IOSurface *__strong *windows, CGRect *where, BOOL *seen);

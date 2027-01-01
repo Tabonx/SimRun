@@ -1,10 +1,13 @@
-// picture.m — a picture of the app's windows for SkyRoom (protocol.h, SR_MSG_PICTURE): what the window server has composed of them, or why
-// there is none. Off the main thread, which may hang.
+// picture.m — pictures of the app's windows for SkyRoom (protocol.h, SR_MSG_PICTURE and SR_MSG_WINDOWS): what the window server has composed
+// of them, or why there is none. Off the main thread, which may hang.
 #import "mac.h"
 #include "protocol.h"
+#import <IOSurface/IOSurface.h>
 
 extern int SLSMainConnectionID(void);
 extern CFArrayRef SLSHWCaptureWindowList(int cid, const uint32_t *windows, int count, uint32_t options);   // one image of them all, without shadows
+extern CFTypeRef CGImageGetProperty(CGImageRef image, CFStringRef key);
+extern const CFStringRef kCGImagePropertyIOSurface;
 
 // What no window covers: a picture has no transparent parts, and neither black nor white would tell it from a window.
 static const CGFloat kBehind = 0.5;
@@ -26,25 +29,34 @@ static NSDictionary *Opaque(CGImageRef image, double scale, CGRect part) {
   return @{ @"pixels": pixels, @"width": @(width), @"height": @(height), @"scale": @(scale) };
 }
 
+// Nil if a window has moved meanwhile or, with the rectangle around all of them, reaches over the edge of the display.
+static CGImageRef CopyImage(NSArray<NSNumber *> *windows, CGRect around, double *scale) CF_RETURNS_RETAINED {
+  uint32_t numbers[windows.count];
+  for (NSUInteger i = 0; i < windows.count; i++) {
+    numbers[i] = windows[i].unsignedIntValue;
+  }
+  NSArray *images = CFBridgingRelease(SLSHWCaptureWindowList(SLSMainConnectionID(), numbers, (int)windows.count, 0));
+  CGImageRef image = (__bridge CGImageRef)images.firstObject;
+  *scale = image ? CGImageGetWidth(image) / around.size.width : 0;
+  return *scale > 0 && fabs(CGImageGetHeight(image) - around.size.height * *scale) < 1 ? CGImageRetain(image) : NULL;
+}
+
 static NSDictionary *Capture(CGRect part) {
   for (int i = 0; i < 5; i++) {
-    CGRect around;
-    NSArray<NSNumber *> *windows = SRMacWindowsInFront(&around);
+    CGRect around, shown;
+    NSArray<NSNumber *> *windows = SRMacWindowsInFront(&around, &shown);
     if (!windows.count && !CGRectIsNull(part)) {
       return Opaque(NULL, NSScreen.screens.firstObject.backingScaleFactor, part);
     }
     if (!windows.count) {
       return @{ @"error": NSApp.hidden ? @"the app is hidden" : @"no window is open" };
     }
-    uint32_t numbers[windows.count];
-    for (NSUInteger k = 0; k < windows.count; k++) {
-      numbers[k] = windows[k].unsignedIntValue;
-    }
-    NSArray *images = CFBridgingRelease(SLSHWCaptureWindowList(SLSMainConnectionID(), numbers, (int)windows.count, 0));
-    CGImageRef image = (__bridge CGImageRef)images.firstObject;
-    double scale = image ? CGImageGetWidth(image) / around.size.width : 0;
-    if (scale > 0 && fabs(CGImageGetHeight(image) - around.size.height * scale) < 1) {   // else a window has moved meanwhile
-      return Opaque(image, scale, CGRectIsNull(part) ? (CGRect){ .size = around.size } : CGRectOffset(part, -around.origin.x, -around.origin.y));
+    double scale;
+    CGImageRef image = CopyImage(windows, around, &scale);
+    if (image) {
+      NSDictionary *picture = Opaque(image, scale, CGRectIsNull(part) ? (CGRect){ .size = around.size } : CGRectOffset(part, -around.origin.x, -around.origin.y));
+      CGImageRelease(image);
+      return picture;
     }
     usleep(50000);
   }
@@ -74,5 +86,24 @@ void SRMacPicture(mach_port_t reply) {
     if (mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 5000, MACH_PORT_NULL) != KERN_SUCCESS) {
       mach_msg_destroy(&m.h);
     }
+  });
+}
+
+void SRMacSendWindows(mach_port_t reply) {
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    CGRect around, shown;
+    NSArray<NSNumber *> *windows = SRMacWindowsInFront(&around, &shown);
+    double scale = 1;
+    CGImageRef image = windows.count ? CopyImage(windows, shown, &scale) : NULL;
+    IOSurfaceRef surface = image ? (IOSurfaceRef)CGImageGetProperty(image, kCGImagePropertyIOSurface) : NULL;
+    sr_windows_msg_t m = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0) | MACH_MSGH_BITS_COMPLEX, .msgh_size = sizeof m, .msgh_remote_port = reply, .msgh_id = SR_MSG_WINDOWS },
+                           .b.msgh_descriptor_count = 1,
+                           .surface = { .name = surface ? IOSurfaceCreateMachPort(surface) : MACH_PORT_NULL, .disposition = MACH_MSG_TYPE_MOVE_SEND, .type = MACH_MSG_PORT_DESCRIPTOR },
+                           .x = surface ? (int32_t)lround(shown.origin.x * scale) : 0, .y = surface ? (int32_t)lround(shown.origin.y * scale) : 0,
+                           .scale = windows.count && !surface ? 0 : scale };
+    if (mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 1000, MACH_PORT_NULL) != KERN_SUCCESS) {
+      mach_msg_destroy(&m.h);
+    }
+    CGImageRelease(image);
   });
 }

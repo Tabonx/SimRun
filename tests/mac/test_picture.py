@@ -149,6 +149,69 @@ class PictureTest(WindowTest):
         inside = {**box["item"], "x": box["item"]["x"] + 10, "width": box["item"]["width"] - 20}
         self.assertShows(picture, inside, screen["scale"])
 
+    def film(self, script):
+        """the answer, the film's size and its stills, each a function of a point"""
+        video, sheet = self.path + ".mp4", self.path + ".sheet.png"
+        done = skyroom("eval", *APP, "--json", "--video", video, "--sheet", sheet, "const probe = (method, ...args) => objc.send('Probe', method, ...args); " + script)
+        reply = json.loads(done.stdout)
+        if "error" in reply["recording"]:
+            return reply, None, []
+        with open(video, "rb") as f:
+            data = f.read()
+        header = data.index(b"tkhd") - 4
+        width, height = (size >> 16 for size in struct.unpack_from(">II", data, header + struct.unpack_from(">I", data, header)[0] - 8))
+        stills, scale = Picture(sheet), 240 / width
+        across, down = 248, round(height * scale) + 26
+        places = [(8 + across * i, 26 + down * row) for row in range(stills.height // down) for i in range(stills.width // across)]
+        places = [(x, y) for x, y in places if any(far(stills.at(x + dx, y + 20), stills.at(0, 0)) > 5 for dx in range(0, 240, 20))]   # the rest is empty
+        return reply, (width, height), [lambda x, y, at=at: stills.at(at[0] + x * scale, at[1] + y * scale) for at in places]
+
+    def test_a_film_of_windows_that_need_more_and_more_room(self):
+        self.open("Controls", "'openWindow:', 'controls'")
+        self.addCleanup(self.script, "probe('menuBar:', false)")
+        reply, size, stills = self.film("""
+            probe('menuBar:', true); await app.waitForIdle(); await sleep(300);
+            await app.getByRole('button', { name: 'Mail' }).tap(); await app.waitForIdle(); await sleep(300);
+            const open = [app.screen(), await app.getByRole('menuitem', { name: 'Check Now' }).boundingBox()];
+            await app.press('Escape'); await app.waitForIdle(); await sleep(500); return open""")
+        screen, item = reply["value"]
+        scale = screen["scale"]
+        self.assertEqual(size, (screen["width"] * scale, screen["height"] * scale))
+        beside = ((item["x"] + item["width"] - 8) * scale, (item["y"] + 2) * scale)
+        shown = [far(still(*beside), BEHIND) > 20 for still in stills]
+        self.assertEqual((shown[0], any(shown), shown[-1]), (False, True, False), "the menu opens and closes")
+
+    def test_windows_outside_of_the_display(self):
+        self.open("AppKit", "'appKit'")
+        before = self.script("return app.screen()")
+        move = """const window = objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow'), { x, y } = objc.send(window, 'frame');
+            const to = async end => { for (let i = 1; i <= 30; i++) { objc.send(window, 'setFrameOrigin:', { x: x + i * (end - x) / 30, y }); await sleep(20) } };"""
+        with self.subTest("over the edge"):
+            reply, size, _ = self.film(move + "await to(-100); await sleep(700); return app.screen()")
+            self.assertEqual(reply["value"], before)
+            self.assertEqual(reply["warnings"], [])
+            self.assertGreater(reply["recording"]["frames"], 10)
+            self.assertGreaterEqual(size[0], before["width"] * before["scale"])
+            self.assertFails("reaches over the edge of the display")
+        with self.subTest("one of two nowhere on it"):
+            self.script("probe('openWindow:', 'library'); await app.waitForIdle({ timeout: 10000 })")
+            reply, size, _ = self.film(move + "objc.send(window, 'setStyleMask:', 0); await to(-3000); await sleep(1000); return (await app.getByRole('window').all()).length")
+            self.assertEqual((reply["value"], reply["warnings"]), (2, []))
+            self.script("probe('putAway::', 'Inbox', 'close'); await app.waitForIdle({ timeout: 10000 })")
+        with self.subTest("nowhere on it"):
+            reply, _, _ = self.film(move + "objc.send(window, 'setStyleMask:', 0); await to(-3000); await sleep(1000); return app.snapshot()")
+            self.assertIn('window "AppKit"', reply["value"])
+            self.assertIn("on the display", reply["warnings"][0])
+            self.assertFails("reaches over the edge of the display")
+
+    def test_a_film_while_no_window_is_open(self):
+        with self.subTest("the last one closes"):
+            reply, _, stills = self.film("probe('appKit'); await app.waitForIdle(); await sleep(300); probe('putAway::', 'AppKit', 'close'); await sleep(300)")
+            self.assertGreaterEqual(reply["recording"]["frames"], 2)
+        with self.subTest("none at all"):
+            reply, _, _ = self.film("await sleep(100)")
+            self.assertEqual(reply["recording"], {"error": "The app has drawn nothing"})
+
     def test_settings_in_light_and_dark(self):
         self.addCleanup(self.script, "probe('appearance:', 'light')")
         self.open("General", "'openSettings'")

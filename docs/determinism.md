@@ -48,7 +48,8 @@ All is as on the Mac's clock, but while a script waits, no thread runs and no an
 ### Motion
 
 `eval --video` and `--sheet` give a frame the time at which the app presented it by its own clock. So on a manual clock a film has
-every frame, 16.7 ms apart, however busy the Mac is. On the Mac's clock it also shows the stutter that the load on the Mac adds.
+every frame, 16.7 ms apart, however busy the Mac is. On the Mac's clock it also shows the stutter that the load on the Mac adds. A macOS app has only the Mac's clock, and a
+frame the time at which SkyRoom asked for its windows.
 
 ### What still differs
 

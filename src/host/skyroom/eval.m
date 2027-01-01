@@ -70,7 +70,7 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
     }
   }
   __block NSString *screen = nil;
-  NSDictionary *last = Ask(req, NO, timeout > 0 ? timeout + 30 : 0, ^(NSDictionary *msg) {
+  NSDictionary *last = Ask(req, NO, timeout > 0 ? timeout * (req[@"video"] || req[@"sheet"] ? 4 : 1) + 30 : 0, ^(NSDictionary *msg) {
     screen = msg[@"snapshot"] ?: screen;
     if (msg[@"log"]) {
       [console addObject:msg[@"log"]];
@@ -86,6 +86,9 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
 
   NSString *value = last[@"result"];
   NSDictionary *recording = last[@"recording"];
+  if (recording[@"warning"]) {
+    [warnings addObject:recording[@"warning"]];
+  }
   int status = value && recording[@"error"] ? kFailed : kOK;
   if (gJSON) {
     NSMutableDictionary *out = [@{ @"console": console, @"warnings": warnings } mutableCopy];

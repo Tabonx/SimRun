@@ -450,10 +450,6 @@ static void SaveScreenshot(NSString *json, NSString *cwd, SRSession *session, SR
   if (!r) {
     return;
   }
-  if (r.mac && (d[@"video"] || d[@"sheet"])) {
-    [client finish:[self onlyForIOS:@"a video" app:r.title]];
-    return;
-  }
   NSString *closed = SRProblemWithPaths(@[ SRString(d, @"video") ?: @"", SRString(d, @"sheet") ?: @"" ]);
   if (closed) {
     [client finish:SRError(@"failed", @"%@", closed)];
