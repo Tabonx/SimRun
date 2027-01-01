@@ -3,7 +3,7 @@
 `skyroom test` runs XCTest, Swift Testing and UI tests without a booted simulator or a window:
 
 ```bash
-skyroom build build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData &&
+skyroom build build-for-testing -scheme MyApp -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build/DerivedData &&
   skyroom test -j 4 --clock jump build/DerivedData/Build/Products/*.xctestrun   # after a failed build it would run the old one
 skyroom test --clock jump --only MyAppTests/LoginTests --only OtherTests/testOne build/DerivedData/Build/Products/*.xctestrun
 ```

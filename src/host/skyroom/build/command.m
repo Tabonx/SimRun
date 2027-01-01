@@ -233,7 +233,7 @@ static int Build(NSMutableDictionary *options, NSMutableArray<NSString *> *argum
   }];
   if (!recording) {
     return FailWith(Error(@"usage", @"nothing was built here with skyroom yet: pass xcodebuild's arguments the first time, as in\n"
-                                    @"  skyroom build -project App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator'"), nil);
+                                    @"  skyroom build -project App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' ARCHS=arm64"), nil);
   }
   NSDictionary *result = SRBuild(recording);
   BOOL failed = [result[@"status"] intValue] != 0;

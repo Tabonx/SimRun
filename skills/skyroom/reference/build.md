@@ -1,7 +1,7 @@
 # Building and reloading after an edit
 
 ```bash
-skyroom build build -scheme MyApp -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
+skyroom build build -scheme MyApp -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build/DerivedData
 skyroom run --detach --headless --mute --reload build/DerivedData/Build/Products/Debug-iphonesimulator/MyApp.app
 skyroom reload MyApp         # after an edit
 ```
@@ -12,6 +12,8 @@ views that were added or removed.
 
 - **Build with `skyroom build`** and `xcodebuild`'s arguments. The first build is `xcodebuild`'s, the next ones take a
   fraction of its time. Later `skyroom build` alone is enough. It prints errors and warnings only.
+- **`ARCHS=arm64`** is enough: SkyRoom needs Apple silicon and runs only the arm64 part of an app. Without it Xcode compiles
+  everything for Intel Macs as well.
 - **A change that can't be reloaded** (a stored property in a model, an asset, a string catalog) is then built, and the app
   starts again. The output says why. Go back to your screen in the app.
 - **Status 1:** the code doesn't compile. **Status 8:** the change needs a build, and the app isn't from `skyroom build`.
