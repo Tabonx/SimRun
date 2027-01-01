@@ -444,21 +444,22 @@ await step('a button and a menu on a card in a lazy stack', async () => {
 await step('actions that only VoiceOver names', async () => {
   await app.scrollToEnd();
   await button('Actions').tap();
+  const open = parseInt(objc.send(objc.send('UIDevice', 'currentDevice'), 'systemVersion')) < 27 ? ['Archive'] : ['Archive', 'Open'];   // what a tap does is an action too since iOS 27
   expect((await app.snapshot()).replace(/^( *)e\d+ /gm, '$1').split('#log\n')[1]).toBe(`text "Letter" actions="Share, Pin, Delete"
-button "Open" actions="Archive, Open"
+button "Open" actions="${open.join(', ')}"
   button "Mark as done" #circle
 text "Swiped cell" actions="Move"
 element "Own cell" actions="Move, Rename, Copy, Copy"`);
   const text = name => app.getByText(name, { exact: true }), log = text => expect(app.getByTestId('log')).toHaveText(text);
   const fails = async (action, why) => expect(await action.then(() => 'it was done', String)).toContain(why);
-  expect((await button('Open').info()).actions).toEqual(['Archive', 'Open', 'Mark as done']);
+  expect((await button('Open').info()).actions).toEqual([...open, 'Mark as done']);
+  await fails(text('Letter').action('Move'), 'actions="Share, Pin, Delete" has no action "Move"');
   for (const [of, name, what] of [[text('Letter'), 'Share', 'shared'], [text('Letter'), 'Delete', 'deleted'], [button('Open'), 'Mark as done', 'marked'],
                                   [text('Swiped cell'), 'Move', 'moved'], [text('Own cell'), 'Move', 'moved'], [text('Own cell'), 'Rename', 'renamed by Rename']]) {
     await of.action(name);
     await log(what);
   }
-  await fails(text('Letter').action('Move'), 'actions="Share, Pin, Delete" has no action "Move"');
-  await fails(button('Open').action('Close'), 'actions="Archive, Open, Mark as done" has no action "Close"');
+  await fails(button('Open').action('Close'), `actions="${[...open, 'Mark as done'].join(', ')}" has no action "Close"`);
   await fails(text('Own cell').action('Copy'), 'has 2 actions "Copy"');
   await app.getByTestId('BackButton').tap();
 });
