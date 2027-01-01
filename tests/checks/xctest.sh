@@ -225,6 +225,12 @@ watch com.example.skyroom.mactest com.example.MacUITests.xctrunner
 check "UI tests of a macOS app" 0 "passed MacUITests/testWindowsAndApps()
 passed MacUITests/testText()
 passed MacUITests/testClicks()
+passed MacUITests/testMouseButtons()
+passed MacUITests/testDrag()
+passed MacUITests/testMovesAndResizesAWindow()
+passed MacUITests/testHover()
+passed MacUITests/testScroll()
+passed MacUITests/testPictures()
 passed MacUITests/testMenus()
 passed MacUITests/testAlternateItems()
 passed MacUITests/testMenuButtonAndDialog()
@@ -233,9 +239,9 @@ passed MacUITests/testPopUpButton()
 passed MacUITests/testSheetAndAlert()
 passed MacUITests/testWindowWithAWebPage()
 passed MacUITests/testWhatIsCovered()" --only MacUITests $mac
-typeset -A why=(testRightClick 'can'\''t play \"right click\" in a macOS app: Right mouse down' testDoubleClick 'can'\''t play \"double click\"'
-  testDrag 'can'\''t play \"click, hold, drag, and hold\"' testScroll 'can'\''t play \"scroll at point\"' testHover "can't move the pointer over what isn't a menu"
-  testScreenshot "doesn't support _XCT_requestScreenshot:withReply:" testStatusItem "No matches found for Descendants matching type StatusItem"
+typeset -A why=(testDragAndDrop "the app asked for drag and drop, which" testMinimize "the app asked for minimizing a window, which"
+  testScrollWithAMenuOpen "a menu is open, and" testHoverWithAMenuOpen "a menu is open, and" testSecondDisplay "takes pictures only of the first display"
+  testStatusItem "No matches found for Descendants matching type StatusItem"
   testKeyThatIsMissing 'has no key \"U+F710\"' testShortcutWithoutAKey 'has no key \"é\"' testAlternateItem "Not hittable: MenuItem"
   testItemOfADisabledMenu "Not hittable: MenuItem" testSecondApp "runs one macOS app at a time: terminate com.example.skyroom.mactest")
 check "what UI tests can't do in a macOS app" 1 "$(printf 'failed NotSupportedTests/%s()\n' ${(k)why})" --jobs 3 --only NotSupportedTests $mac

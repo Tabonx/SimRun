@@ -55,8 +55,26 @@ final class Mouse: NSView {
     let held = [(NSEvent.ModifierFlags.shift, "shift "), (.command, "command "), (.option, "option "), (.control, "control ")].filter { event.modifierFlags.contains($0.0) }.map(\.1)
     did(held.joined() + what + (event.clickCount == 1 ? "" : " \(event.clickCount)"))
   }
-  override func mouseUp(with event: NSEvent) { note("click", event) }
+  override func mouseUp(with event: NSEvent) { note(dragged == .zero ? "click" : "drag by \(Int(dragged.width)), \(Int(dragged.height))", event) }
   override func rightMouseUp(with event: NSEvent) { note("right click", event) }
+  private var dragged = CGSize.zero, scrolled = CGSize.zero
+  override func mouseDown(with event: NSEvent) { dragged = .zero }
+  override func mouseDragged(with event: NSEvent) {
+    dragged.width += event.deltaX
+    dragged.height += event.deltaY
+  }
+  override func scrollWheel(with event: NSEvent) {
+    scrolled = event.phase == .began ? .zero : scrolled
+    scrolled.width += event.scrollingDeltaX
+    scrolled.height += event.scrollingDeltaY
+    did("scrolled by \(Int(scrolled.width)), \(Int(scrolled.height))" + (event.phase == .ended ? " and ended" : ""))
+  }
+  override func updateTrackingAreas() {
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
+  }
+  override func mouseEntered(with event: NSEvent) { did("entered") }
+  override func mouseExited(with event: NSEvent) { did("left") }
 }
 struct Canvas: NSViewRepresentable {
   func makeNSView(context: Context) -> Mouse { Mouse() }
@@ -74,6 +92,7 @@ struct InputView: View {
       Button("Press") { did("pressed") }.keyboardShortcut("3", modifiers: [.command, .shift])
       Text("Report")
         .onTapGesture(count: 2) { did("opened") }
+        .onHover { did($0 ? "over the report" : "off the report") }
         .contextMenu {
           Section("This File") { Button("Rename") { did("renamed") } }
           Button("Lock") { did("locked") }.disabled(true)
@@ -98,7 +117,7 @@ struct InputView: View {
       }
       Link("Terms", destination: URL(string: "https://example.com/terms")!)
       Canvas().frame(width: 200, height: 40)
-      List(1..<80) { Text("Line \($0)") }.frame(height: 90)
+      List(1..<80) { Text("Line \($0)").draggable("Line \($0)") }.frame(height: 90)
     }.padding().frame(width: 360)
   }
 }
@@ -141,11 +160,17 @@ struct ReadOnly: NSViewRepresentable {
   func updateNSView(_ view: NSTextView, context: Context) {}
 }
 
-// A card that takes the clicks on its label
-final class Card: NSView {
+// A card that takes the clicks on its label, and can be dragged from the first moment
+final class Card: NSView, NSDraggingSource {
+  func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
   override var intrinsicContentSize: NSSize { NSSize(width: 100, height: 20) }
   override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
-  override func mouseDown(with event: NSEvent) { did("card") }
+  override func mouseDown(with event: NSEvent) {
+    did("card")
+    let item = NSDraggingItem(pasteboardWriter: "card" as NSString)
+    item.setDraggingFrame(bounds, contents: nil)
+    beginDraggingSession(with: [item], event: event, source: self)
+  }
 }
 struct CardView: NSViewRepresentable {
   func makeNSView(context: Context) -> Card {

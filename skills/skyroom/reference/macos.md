@@ -62,10 +62,9 @@ skyroom build build-for-testing -scheme MyApp -destination 'platform=macOS' -der
   skyroom test -j 4 build/DerivedData/Build/Products/*.xctestrun
 ```
 
-- **UI tests** can click, type, press keys and use the menu bar and other menus. Double and right clicks, drags, scrolling, hovering,
-  screenshots and a second app at the same time fail with an error, and so does a click on what has to be scrolled to first. `MenuBarExtra`
-  and what is in a web page aren't found. `xcodebuild test` runs those on the user's screen, with
-  the user's mouse and keyboard, so ask first.
+- **UI tests** can use the mouse, the trackpad, the keyboard, all menus and take screenshots. Drag and drop, minimizing a window, showing a
+  file in Finder and a second app at the same time fail with an error. `MenuBarExtra` and what is in a web page aren't found. A row far down in a `List` has no place
+  yet: swipe to it before the click. `xcodebuild test` runs the rest on the user's screen, with the user's mouse and keyboard, so ask first.
 - **Files:** the tests can't change the project, so a missing reference image isn't recorded. In Documents, Desktop, Downloads or iCloud
   Drive they can't read it either, and tests built there run only from an `.xctestrun` file.
 - **`--clock`, `--replay`, `--window`** and exit tests (`#expect(processExitsWith:)`) don't work.

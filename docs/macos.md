@@ -87,6 +87,11 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
 
 - **Right click:** AppKit's own `mouseEventWithType:` gives it button number 0, and SwiftUI takes it for a left click. The library sets
   the number.
+- **Moves, drags and scrolling** are for UI tests only. The window server reports only that the pointer comes into a window or leaves it, as
+  an event with the number of the window's region, and AppKit finds the tracking areas in it. A scroll event needs its window and the place in
+  it besides the one on the display.
+- **A window taken by its title bar** is moved by the window server, and the app gets no event of it. So `input.m` asks the window server
+  for the region that it is taken by, and moves it itself. An app's own `performDrag(with:)` comes to the same.
 - **Keyboard:** AppKit matches the shortcuts of menus against the user's keyboard, on which "1" may need shift. So the app is told that
   it is a US one, and a menu gets its shortcut from `menus.m`: AppKit itself doesn't match shift with a digit.
 - **Text** stays as the script has it: AppKit's automatic quotes, dashes, corrections and capitals are off by default.

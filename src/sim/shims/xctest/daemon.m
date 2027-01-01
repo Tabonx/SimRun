@@ -370,7 +370,7 @@ void SRTerminateApp(NSString *bundleID, void (^done)(NSError *)) {
 
 // ---------------------------------------------------------------- events
 // XCPointerEvent's eventType
-enum { SRPressDown = 1, SRMove = 2, SRLiftUp = 3, SRModifiers = 8, SRKey = 9, SRText = 10 };
+enum { SRPressDown = 1, SRMove = 2, SRLiftUp = 3, SRDrag = 4, SRScroll = 5, SRSwipe = 6, SRModifiers = 8, SRKey = 9, SRText = 10 };
 
 // The moves from one point to the next, one per frame of the screen, as testmanagerd makes them.
 static void AddMoves(NSMutableArray *events, int finger, CGPoint from, double start, CGPoint to, double end) {
@@ -425,47 +425,78 @@ static NSArray *EventsOf(id record, NSError **error) {
   return events;
 }
 
-// What the event record says, as src/mac/xctest/target.m plays it: clicks with the left button, and keys.
+// What the event record says, as src/mac/xctest/target.m plays it. "for": how long until the next one, or until it has the whole duration.
 static NSArray *MacEventsOf(id record, NSError **error) {
-  enum { SRNone = 0, SRLeftButton = 1, SRKnownFlags = 0x1E };   // shift, control, option, command
-  NSMutableArray *events = [NSMutableArray array];
-  NSArray *all = [[record eventPaths].firstObject pointerEvents];
-  NSMutableDictionary *pressed = nil;
-  double from = 0;
-  CGPoint to = CGPointMake(NAN, NAN);
-  for (id e in all) {
+  enum { SRNone = 0, SRLeftButton = 1, SRRightButton = 2, SRKnownFlags = 0x1E };   // shift, control, option, command
+  enum { SRBegan = 1, SRChanged = 2, SREnded = 4 };
+  NSMutableArray<NSMutableDictionary *> *events = [NSMutableArray array];
+  void (^add)(NSDictionary *) = ^(NSDictionary *event) {
+    [events addObject:[event mutableCopy]];
+  };
+  NSMutableDictionary *held = nil;   // the last event while a button is down
+  double since = 0;
+  CGPoint at = CGPointZero;
+  BOOL moved = NO;
+  for (id e in [[record eventPaths].firstObject pointerEvents]) {
     NSUInteger type = [e eventType];
-    BOOL button = type == SRPressDown || type == SRLiftUp, keys = type == SRKey || type == SRModifiers;
-    BOOL known = type == SRNone || type == SRText || (type == SRMove && !pressed) || (button && [e buttonType] == SRLeftButton && [e clickCount] == 1) ||
-                 (keys && !([e keyModifierFlags] & ~SRKnownFlags));
+    BOOL button = type == SRPressDown || type == SRLiftUp, keys = type == SRKey || type == SRModifiers, scroll = type == SRScroll || type == SRSwipe;
+    BOOL known = type == SRNone || type == SRText || scroll || (type == SRMove && !held) || (type == SRDrag && held) ||
+                 (button && ([e buttonType] == SRLeftButton || [e buttonType] == SRRightButton)) || (keys && !([e keyModifierFlags] & ~SRKnownFlags));
     if (!known || [record eventPaths].count != 1) {
       *error = Error([NSString stringWithFormat:@"skyroom test can't play \"%@\" in a macOS app: %@", [record name], e]);
       return nil;
     }
-    CGPoint p = [e coordinate];
+    if (type == SRNone) {
+      continue;
+    }
     NSUInteger flags = [e keyModifierFlags] | (keys && [e mergeModifierFlagsWithCurrentFlags] ? gHeld : 0);
+    double offset = [e offset], step = [e duration] / MAX(1, ceil([e duration] * 60));
+    int steps = MAX(1, ceil([e duration] * 60));
+    held[@"for"] = @(offset - since);
+    if (scroll && moved) {
+      add(@{ @"kind": @"hover", @"x": @(at.x), @"y": @(at.y) });
+    }
+    moved = type == SRMove || (moved && !scroll && type != SRPressDown);
     if (type == SRMove) {
-      to = [e destination];
+      at = [e destination];
     } else if (type == SRPressDown) {
-      to = CGPointMake(NAN, NAN);
-      from = [e offset];
-      pressed = [@{ @"kind": @"press", @"x": @(p.x), @"y": @(p.y) } mutableCopy];
-      [events addObject:pressed];
+      at = [e coordinate];
+      add(@{ @"kind": @"press", @"x": @(at.x), @"y": @(at.y), @"right": @([e buttonType] == SRRightButton), @"clicks": @([e clickCount]) });
+      held = events.lastObject;
+      since = offset;
+    } else if (type == SRDrag) {
+      CGPoint to = [e destination];
+      for (int i = 1; i <= steps; i++) {
+        add(@{ @"kind": @"drag", @"x": @(at.x + (to.x - at.x) * i / steps), @"y": @(at.y + (to.y - at.y) * i / steps), @"for": @(step) });
+      }
+      at = to;
+      held = events.lastObject;
+      since = offset + [e duration] - step;
     } else if (type == SRLiftUp) {
-      pressed[@"for"] = @([e offset] - from);
-      pressed = nil;
-      [events addObject:@{ @"kind": @"release" }];
+      held = nil;
+      add(@{ @"kind": @"release" });
+    } else if (scroll) {
+      CGVector all = [e deltaVector], done = CGVectorMake(0, 0);
+      for (int i = 1; i <= steps; i++) {
+        CGVector now = CGVectorMake(round(all.dx * i / steps), round(all.dy * i / steps));
+        add(@{ @"kind": @"scroll", @"x": @(at.x), @"y": @(at.y), @"dx": @(now.dx - done.dx), @"dy": @(now.dy - done.dy), @"for": @(step),
+               @"phase": @(type == SRScroll ? 0 : i == 1 ? SRBegan : SRChanged) });
+        done = now;
+      }
+      if (type == SRSwipe) {
+        add(@{ @"kind": @"scroll", @"x": @(at.x), @"y": @(at.y), @"phase": @(SREnded) });
+      }
     } else if (type == SRModifiers) {
       gHeld = flags;
-      [events addObject:@{ @"kind": @"hold", @"modifiers": @(flags) }];
+      add(@{ @"kind": @"hold", @"modifiers": @(flags) });
     } else if (type == SRKey) {
-      [events addObject:@{ @"kind": @"key", @"key": [e key], @"modifiers": @(flags) }];
+      add(@{ @"kind": @"key", @"key": [e key], @"modifiers": @(flags) });
     } else if (type == SRText) {
-      [events addObject:@{ @"kind": @"text", @"text": [e string] }];
+      add(@{ @"kind": @"text", @"text": [e string] });
     }
   }
-  if (!isnan(to.x)) {
-    [events addObject:@{ @"kind": @"hover", @"x": @(to.x), @"y": @(to.y) }];
+  if (moved) {
+    add(@{ @"kind": @"hover", @"x": @(at.x), @"y": @(at.y) });
   }
   LOG("%s: %lu events", [record description].UTF8String, (unsigned long)events.count);
   return events;
@@ -522,6 +553,12 @@ static void Attributes(id element, NSArray *attributes, void (^reply)(id, NSErro
 }
 static NSError *AXError(int e) {
   return e ? Error([NSString stringWithFormat:@"accessibility error %d", e]) : nil;
+}
+
+static id ImageOf(NSData *png, double scale) {
+  id encoding = [[NSClassFromString(@"XCTImageEncoding") alloc] initWithUniformTypeIdentifier:@"public.png" compressionQuality:1];
+  id metadata = [[NSClassFromString(@"XCTImageMetadata") alloc] initWithScale:scale];
+  return [[NSClassFromString(@"XCTImage") alloc] initWithData:png encodedIn:encoding metadata:metadata];
 }
 
 // ---------------------------------------------------------------- the requests
@@ -779,9 +816,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
         reply(nil, Error(answer[@"error"] ?: @"nothing of the screen is in the rectangle of the screenshot"));
         return;
       }
-      id encoding = [[NSClassFromString(@"XCTImageEncoding") alloc] initWithUniformTypeIdentifier:@"public.png" compressionQuality:1];
-      id metadata = [[NSClassFromString(@"XCTImageMetadata") alloc] initWithScale:scale];
-      reply([[NSClassFromString(@"XCTImage") alloc] initWithData:png encodedIn:encoding metadata:metadata], nil);
+      reply(ImageOf(png, scale), nil);
     });
   };
   if (t) {
@@ -802,6 +837,20 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 }
 - (void)_XCT_requestElementAtPoint:(CGPoint)point reply:(void (^)(id, NSError *))reply {
   Ask(Foreground().pid, @{ @"op": @"at", @"x": @(point.x), @"y": @(point.y) }, reply);
+}
+- (void)_XCT_performAccessibilityAction:(NSString *)action onElement:(id)element value:(id)value reply:(void (^)(NSError *))reply {
+  Ask([element processIdentifier], @{ @"op": @"action", @"action": action, @"element": element }, ^(id none, NSError *error) {
+    reply(error);
+  });
+}
+- (void)_XCT_requestScreenshot:(id)request withReply:(void (^)(id, NSError *))reply {
+  if (CGRectIsEmpty([request rect]) && [request screenID] != CGMainDisplayID()) {
+    reply(nil, Error(@"skyroom test takes pictures only of the first display in a macOS app"));
+    return;
+  }
+  Ask(Foreground().pid, @{ @"op": @"picture", @"rect": @([request rect]) }, ^(NSDictionary *picture, NSError *error) {
+    reply(picture ? ImageOf(picture[@"png"], [picture[@"scale"] doubleValue]) : nil, error);
+  });
 }
 - (void)_XCT_performWhenMenuOpens:(id)element block:(void (^)(void))block {
   Ask([element processIdentifier], @{ @"op": @"menuOpens" }, ^(id value, NSError *error) {
@@ -1013,13 +1062,20 @@ void SRCheckXCTest(void) {
     { "+XCAccessibilityElement", "@@:i", { "elementWithProcessIdentifier:" } },
     { "+XCAccessibilityElement", "@@:@", { "elementWithAXUIElement:" } },
     { "XCAccessibilityElement", "i@:", { "processIdentifier" } },
+    { "XCAccessibilityElement", "^{__AXUIElement=}@:", { "AXUIElement" } },
     { "XCSynthesizedEventRecord", "@@:", { "name", "eventPaths" } },
     { "XCPointerEventPath", "@@:", { "pointerEvents" } },
     { "XCPointerEvent", "Q@:", { "eventType", "buttonType", "clickCount", "keyModifierFlags" } },
     { "XCPointerEvent", "{CGPoint=dd}@:", { "coordinate", "destination" } },
     { "XCPointerEvent", "B@:", { "mergeModifierFlagsWithCurrentFlags" } },
-    { "XCPointerEvent", "d@:", { "offset" } },
+    { "XCPointerEvent", "d@:", { "offset", "duration" } },
+    { "XCPointerEvent", "{CGVector=dd}@:", { "deltaVector" } },
     { "XCPointerEvent", "@@:", { "key", "string" } },
+    { "XCTScreenshotRequest", "{CGRect={CGPoint=dd}{CGSize=dd}}@:", { "rect" } },
+    { "XCTScreenshotRequest", "q@:", { "screenID" } },
+    { "XCTImageEncoding", "@@:@d", { "initWithUniformTypeIdentifier:compressionQuality:" } },
+    { "XCTImageMetadata", "@@:d", { "initWithScale:" } },
+    { "XCTImage", "@@:@@@", { "initWithData:encodedIn:metadata:" } },
   };
   for (size_t i = 0; i < sizeof used / sizeof *used; i++) {
     BOOL ofClass = *used[i].class == '+';

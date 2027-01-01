@@ -120,7 +120,7 @@ struct ControlsView: View {
         if screens.spins { ProgressView().controlSize(.small) }
       }
       ScrollView {
-        VStack { ForEach(1..<6) { Button("Offer \($0)") {} } }
+        VStack { ForEach(1..<6) { number in Button("Offer \(number)") { Did.shared.last = "offer \(number)" } } }
       }.frame(height: 50)
     }
     .padding().frame(width: 420)

@@ -72,7 +72,12 @@ user's pointer, keyboard and menu bar are left alone.
 - **Menus.** The hidden app has no menu bar on a display. `target.m` gives its items places where the bar would be, and those of an open menu
   below them: XCTest clicks the bar's item, moves over the others, and asks at each step where they are and which menu is open. A submenu of
   a pop-up button's menu opens in the same way.
-- **What isn't hittable** is clicked in its middle, as XCTest does it on a Mac. The click goes to what covers it.
+- **What isn't hittable** is scrolled to, and if that doesn't help, clicked in its middle, as XCTest does it on a Mac. The click goes to what
+  covers it. In a `ScrollView` AppKit finds only the scroll view, so `input.m` looks for the element in SwiftUI's own.
+- **Swipes** end where the fingers leave the trackpad: nothing scrolls on by itself.
+- **Pictures** have the app's windows on gray, without the menu bar and its menus. They are as large as their pixels, as on any Mac.
+- **What the app doesn't get** (`Tell` in `leave.m`), such as drag and drop, a minimized window or a file shown in Finder, fails the click or
+  the drag that asked for it.
 - **Web pages** belong to a process that answers only those whom macOS allows to control the Mac. One element without an answer leaves XCTest
   with none, so a web view says that it isn't read and has no elements in it.
 - **Another Xcode.** Before the first test `SRCheckXCTest` looks for the methods that the runner and the app call, and whether the messages
@@ -85,9 +90,8 @@ user's pointer, keyboard and menu bar are left alone.
 
 - Device buttons but Home, `performAccessibilityAudit()`, Siri, pressure and key code events, which fail with an error that says
   so.
-- In UI tests of macOS apps: everything but clicks with the left button, keys, text and menus. Double and right clicks, drags, scrolling,
-  hovering, screenshots and a second app at the same time fail with an error that says so. Items in the right of the menu bar and what is in a web page
-  aren't found, and an element isn't scrolled to first.
+- In UI tests of macOS apps: what `leave.m` refuses, such as drag and drop or minimizing a window, scrolling and dragging while a menu is
+  open, pictures of a second display, the keys from F13 up and a second app at the same time. They fail with an error that says so. Items in the right of the menu bar and what is in a web page aren't found.
 - Exit tests (`#expect(processExitsWith:)`) of macOS apps: XCTest refuses them in a sandbox.
 - Code coverage, performance baselines, screen recordings.
 - A failed `@MainActor` async test with `continueAfterFailure = false` hangs until its timeout, in the Simulator too.
