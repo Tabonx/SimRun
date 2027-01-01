@@ -10,7 +10,7 @@ import time
 import unittest
 from unittest import mock
 
-from skyroom import FAIL_TEST, SANDBOX, SUI, launch, skyroom, skyroom_json
+from skyroom import FAIL_TEST, OVERLAYS, SANDBOX, SUI, launch, skyroom, skyroom_json
 
 
 class FirstScript(unittest.TestCase):
@@ -248,3 +248,34 @@ class Scripts(unittest.TestCase):
     def test_awaited_together(self):
         done = skyroom("eval", "FailTest", "await Promise.all([app.snapshot(), app.getByText('Still here').text()]); return 1")
         self.assertEqual((done.stdout, done.stderr), ("1\n", ""))
+
+
+class TwoScripts(unittest.TestCase):
+    def setUp(self):
+        status, reply = launch(OVERLAYS)
+        self.assertEqual(status, 0, reply)
+        self.addCleanup(skyroom, "quit", "Overlays")
+
+    def begin(self, script):
+        other = subprocess.Popen([SANDBOX, "eval", "Overlays", "console.log('begun'); " + script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(other.communicate)
+        self.assertEqual(other.stdout.readline(), "begun\n")
+        return other
+
+    def test_a_finger_stays_down_when_another_script_is_stopped(self):
+        other = self.begin("""const press = objc.send(objc.send('UILongPressGestureRecognizer', 'alloc'), 'init');
+            objc.send(press, 'setMinimumPressDuration:', 0);
+            objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'addGestureRecognizer:', press);
+            const held = app.longPress(200, 300, { duration: 3000 });
+            await sleep(2500);
+            const state = objc.send(press, 'state');
+            await held;
+            return state""")
+        self.assertEqual(skyroom("eval", "Overlays", "--timeout", "1", "await sleep(1e6)").returncode, 5)
+        self.assertEqual(other.communicate(), ("1\n", ""))   # began
+
+    def test_the_script_that_restarts_the_app_gets_the_answer(self):
+        other = self.begin("while (!globalThis.another) { await sleep(50) } await app.set({ locale: 'cs_CZ' })")
+        done = skyroom("eval", "Overlays", "globalThis.another = true; await sleep(10000)")
+        self.assertEqual((done.returncode, done.stderr.splitlines()[0]), (6, "skyroom: Overlays went away before the script finished"))
+        self.assertEqual((other.communicate(), other.returncode), (("", ""), 0))

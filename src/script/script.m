@@ -62,7 +62,6 @@ id SRTakeSettings(JSValue *changes, NSString *(*change)(NSDictionary<NSString *,
 
 // ---------------------------------------------------------------- the channel to SkyRoom (protocol.h, SR_MSG_SCRIPT_*)
 static mach_port_t gScriptPort;
-static mach_port_t gReply;   // the last script's, while it runs; main thread
 static NSMutableSet<NSNumber *> *gFilmed;   // the same of all that are filmed
 static NSMutableDictionary<NSNumber *, SRScript *> *gScripts;   // the running ones, by the port their output goes to
 
@@ -93,7 +92,6 @@ static void SRAnswer(NSString *source, uint32_t flags, mach_port_t reply) {
     SRScriptWhenAtRest(^{
       SRSendOutput(reply, kind, text);
       SRLifecycleScriptEnded();
-      gReply = gReply == reply ? MACH_PORT_NULL : gReply;
       [gFilmed removeObject:@(reply)];
       @synchronized (gScripts) {
         [gScripts removeObjectForKey:@(reply)];
@@ -107,7 +105,6 @@ static void SRAnswer(NSString *source, uint32_t flags, mach_port_t reply) {
   SRLifecycleScriptStarted();
   SRRunOnMain(0, ^{
     SRScriptWhenAtRest(^{
-      gReply = reply;
       if (flags & SR_SCRIPT_FLAG_FILMED) {
         gFilmed = gFilmed ?: [NSMutableSet set];
         [gFilmed addObject:@(reply)];
@@ -182,7 +179,10 @@ static void SRReceive(void) {
 // An app started again (settings/language.h) keeps its registered ports: SkyRoom's, and the reply port of the script that
 // did it, which gets its answer once the new screen has settled.
 void SRScriptWillRestart(mach_port_t host) {
-  mach_port_t ports[] = { host, gReply };
+  mach_port_t ports[] = { host, MACH_PORT_NULL };
+  @synchronized (gScripts) {
+    ports[SR_PORT_SLOT_REPLY] = [gScripts allKeysForObject:SRScriptRunning() ?: (id)NSNull.null].firstObject.unsignedIntValue;
+  }
   mach_ports_register(mach_task_self(), ports, 2);
 }
 static void SRAnswerRestart(void) {

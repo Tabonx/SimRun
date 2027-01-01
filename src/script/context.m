@@ -39,13 +39,23 @@ static JSContext *gContext;
 static JSValue *gInternal;
 static JSValue *gLastException;   // set by the context's exception handler; checked right after each call into JS
 static SRScript *gScript;         // the script whose code is running now
+static SRScript *gOwner;          // the script that the promises go on as, once the outermost call into JS returns
+static double gEntered;           // when the outermost call into JS began
+static NSMutableArray<NSArray *> *gLater;   // [a script, what it does once it may run]
+
+// How long a call of a script that is over may take to return before another script takes its place. What looks for waiting
+// input returns at once, and what the script then still does must not go on as the other.
+static const double kStuckMS = 500;
 
 // How much CPU time a script may take between two awaits, while the app stands still.
 static const double kMaxSliceMS = 10000;
 
 @interface SRScript ()
+@property (readonly) NSMutableSet *held;
 // Runs `body`, a call into JS on behalf of this script. JSC drains the promises before the call returns, so what
-// awaits what `body` settles runs in here too. Nothing happens once the script has been cancelled.
+// awaits what `body` settles runs in here too. That takes the outermost call: while another script is in a call that turns
+// the run loop, `body` waits for it to return. Once that script is over and its call is stuck, one that waits takes its
+// place, and can end the modal loop that keeps the call. Nothing happens once this script has been cancelled.
 - (void)perform:(void (^)(void))body;
 - (BOOL)shouldStop;
 - (void)ask:(NSDictionary *)what then:(JSValue *)done;
@@ -56,6 +66,18 @@ void (^SRScriptScope(void))(dispatch_block_t body) {
   return ^(dispatch_block_t body) {
     [script perform:body];
   };
+}
+
+SRScript *SRScriptRunning(void) {
+  return gScript;
+}
+
+void SRScriptHolds(id what, BOOL down) {
+  if (down) {
+    [gScript.held addObject:what];
+  } else {
+    [gScript.held removeObject:what];
+  }
 }
 
 dispatch_block_t SRInScript(dispatch_block_t body) {
@@ -171,6 +193,7 @@ static JSContext *SRContext(void) {
     }
   }
   gInternal = internal;
+  gLater = [NSMutableArray array];
   VLOG("JavaScriptCore loaded in %.1f ms, context ready in %.1f ms", t1 - t0, SRNowMS() - t0);
   return gContext = ctx;
 }
@@ -182,7 +205,8 @@ static JSContext *SRContext(void) {
   JSValue *_printed;           // the last snapshot, if this script has printed it (js/snapshot.js)
   JSValue *_state;             // internal.run while this script's code runs (js/run.js)
   double _sliceStart;
-  BOOL _ended;                 // its outcome is known: what it still prints goes to the app's stderr
+  double _ended;               // when its outcome was known: what it still prints goes to the app's stderr
+  BOOL _looks;                 // it is the snapshot after a script: nothing stops it, so it takes no other's place
   BOOL _cancelled;             // nothing of it runs any more
   NSString *_cancelReason;     // under @synchronized
   BOOL _cancelRequested;
@@ -194,6 +218,7 @@ static JSContext *SRContext(void) {
     _source = [source copy];
     _flags = flags;
     _emit = [emit copy];
+    _held = [NSMutableSet set];
   }
   return self;
 }
@@ -250,10 +275,43 @@ static JSContext *SRContext(void) {
 }
 
 - (void)perform:(void (^)(void))body {
+  if (gOwner && gOwner != self) {
+    [gLater addObject:@[ self, [body copy] ]];
+    [SRScript runLater];
+    [SRScript runLaterIfStuck];
+  } else {
+    [self run:body];
+  }
+}
+
+- (void)run:(void (^)(void))body {
   if (_cancelled) {
     return;
   }
   SRScript *outer = gScript;
+  BOOL outermost = !gOwner;
+  if (outermost) {
+    gOwner = self;
+    gEntered = SRNowMS();
+  } else if (gOwner == outer && outer != self) {   // one takes its place: what that one leaves must not go on as a third
+    gOwner = self;
+    [gInternal invokeMethod:@"queue" withArguments:@[ ^{   // after the promises that are still the other's
+      [self enter];
+    } ]];
+  }
+  [self enter];
+  body();
+  if (!outermost) {
+    [outer enter];
+    return;
+  }
+  gLastException = nil;
+  gScript = gOwner = nil;
+  gInternal[@"run"] = nil;
+  [SRScript runLater];
+}
+
+- (void)enter {
   gScript = self;
   gInternal[@"run"] = _state;
   gLastException = nil;
@@ -261,10 +319,29 @@ static JSContext *SRContext(void) {
   if (gGroup) {
     gSetTimeLimit(gGroup, 0.1, SRScriptShouldStop, NULL);
   }
-  body();
-  gLastException = nil;
-  gScript = outer;
-  gInternal[@"run"] = outer ? outer->_state : nil;
+}
+
+- (BOOL)mayRun {
+  return !gOwner || gOwner == self || (!_looks && gOwner->_ended && SRNowMS() - MAX(gEntered, gOwner->_ended) > kStuckMS);
+}
+
++ (void)runLaterIfStuck {
+  SRRunOnMain(kStuckMS + 50, ^{
+    [SRScript runLater];
+  });
+}
+
++ (void)runLater {
+  for (NSUInteger i = 0; i < gLater.count;) {
+    NSArray *next = gLater[i];
+    if (![next[0] mayRun]) {
+      i++;
+      continue;
+    }
+    [gLater removeObjectAtIndex:i];
+    [next[0] run:next[1]];
+    i = 0;
+  }
 }
 
 // A promise's outcome, on behalf of this script. Once it is to be stopped, endCancelled says how it ended.
@@ -372,7 +449,7 @@ static JSContext *SRContext(void) {
   }];
 }
 
-// Main thread, outside JS: drops what the script still waits for, so none of it runs again.
+// Main thread: drops what the script still waits for, so none of it runs again.
 - (void)endCancelled {
   if (_cancelled) {
     return;
@@ -384,7 +461,10 @@ static JSContext *SRContext(void) {
   if (_state && text) {
     gInternal[@"run"] = _state;
     NSString *doing = [[gInternal invokeMethod:@"pendingCall" withArguments:@[]] toString];
-    gInternal[@"run"] = nil;
+    gInternal[@"run"] = gScript ? gScript->_state : nil;
+    if (!doing.length && gScript && gScript != self) {
+      doing = @"another script, which is in a call that hasn't returned";
+    }
     if (doing.length) {
       text = [text stringByAppendingFormat:@"\n    waiting for %@", doing];
     }
@@ -393,7 +473,9 @@ static JSContext *SRContext(void) {
   if (text) {
     _emit(SR_SCRIPT_CANCELLING, @"");
   }
-  SRCancelTouches();
+  if (_held.count) {
+    SRCancelTouches();
+  }
   if (!_ended) {
     [self end:SR_SCRIPT_EXCEPTION text:text ?: @"cancelled"];
   }
@@ -418,7 +500,8 @@ static JSContext *SRContext(void) {
 // The script's outcome, after what the screen looks like once the UI has settled if that was asked for. The snapshot is
 // a script of its own: this one may have been cancelled.
 - (void)end:(uint32_t)kind text:(NSString *)text {
-  _ended = YES;
+  _ended = SRNowMS();
+  [SRScript runLaterIfStuck];
   [self printed:text];
   void (^emit)(uint32_t, NSString *) = _emit;
   JSValue *printed = _printed;
@@ -429,7 +512,8 @@ static JSContext *SRContext(void) {
   }
   SRScript *look = [[SRScript alloc] initWithSource:@"" flags:0 emit:^(uint32_t k, NSString *t) {}];
   look->_state = [gInternal invokeMethod:@"newRun" withArguments:@[]];
-  look->_ended = YES;
+  look->_ended = SRNowMS();
+  look->_looks = YES;
   SRRunOnMain(0, ^{
     [look perform:^{
       [look when:[gInternal invokeMethod:@"afterScript" withArguments:printed ? @[ printed ] : @[]] then:^(JSValue *snapshot) {

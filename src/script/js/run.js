@@ -112,6 +112,12 @@ internal.looseCalls = async succeeded => {
   return { warnings: [...run.warnings, ...unawaited], error: failures[0] };
 };
 
+// `fn` once the promises that are settled by now have gone on.
+internal.queue = async fn => {
+  await null;
+  fn();
+};
+
 // What a script is in the middle of, outermost call first; '' if nothing.
 internal.pendingCall = () => {
   const [call] = [...internal.run.calls].filter(c => !c.done);
