@@ -21,7 +21,8 @@ static void SignOutOfCloudKit(void) {
   SEL account = sel_registerName("accountInfoWithCompletionHandler:"), failed = sel_registerName("_handleRemoteProxyFailureWithError:");
   SEL connect = sel_registerName("getContainerScopedDaemonProxyCreatorForContainerSetupInfo:exportedProxy:synchronous:completionHandler:");
   void (*original)(id, SEL, NSError *) = (void *)SRMacMethod(operation, failed);
-  if (!builder || !SRMacMethod(container, account) || !SRMacMethod(connection, connect) || !original || ![error respondsToSelector:@selector(errorForAccountStatus:)]) {
+  if (!SRMethod(builder, @selector(build), "@@:") || !SRMethod(container, account, "v@:@") || !SRMethod(connection, connect, "v@:@@B@") || !SRMethod(operation, failed, "v@:@") ||
+      !SRMethod(object_getClass(error), @selector(errorForAccountStatus:), "@@:q")) {
     fprintf(stderr, "skyroom: CloudKit of this version of macOS isn't known, so the app hears that iCloud is unavailable, not that nobody is signed in\n");
     return;
   }

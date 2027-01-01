@@ -58,6 +58,9 @@ NSString *ErrorText(NSDictionary *error) {
   } else if (error[@"log"]) {
     [s appendFormat:@"\nIts log: %@", error[@"log"]];
   }
+  for (NSString *lack in error[@"lacks"]) {
+    [s appendFormat:@"\nIt runs without %@", lack];
+  }
   return s;
 }
 
@@ -98,6 +101,7 @@ int FailWith(NSDictionary *error, NSDictionary *more) {
     e[@"exit"] = error[@"exit"] ? ExitJSON(error[@"exit"]) : nil;
     e[@"log"] = error[@"log"];
     e[@"logTail"] = LastWords(error);
+    e[@"lacks"] = error[@"lacks"];
     if (error[@"pid"]) {
       e[@"app"] = AppJSON(error);
     }

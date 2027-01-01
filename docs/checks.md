@@ -74,7 +74,7 @@ Only gaps listed for that version in `tools/runtime-names.txt` pass the check.
 
 SkyRoom replaces methods of iOS and macOS (`src/sim/common/hook.h`). One that is gone, or takes its arguments another way, is left
 alone, `skyroom run` and `skyroom status` tell of it, and it fails the run too. So run all checks on a new system first. What an older
-one never had is no such gap: the code asks for it before it replaces anything, and `tools/runtime-names.txt` lists it.
+iOS never had is no such gap: the code asks for it before it replaces anything, and `tools/runtime-names.txt` lists it.
 
 Three variables make a longer or a stricter run:
 

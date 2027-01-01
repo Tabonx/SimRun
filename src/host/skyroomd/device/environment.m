@@ -57,7 +57,8 @@ NSString *RealHome(void) {
 }
 + (NSArray<NSString *> *)misfitsIn:(NSString *)system {
   NSString *all = [NSString stringWithContentsOfFile:[self.misfitsDirectory stringByAppendingPathComponent:system] encoding:NSUTF8StringEncoding error:nil];
-  return [[all stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"] ?: @[];
+  NSArray *lines = [[all stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"] ?: @[];
+  return [NSOrderedSet orderedSetWithArray:lines].array;   // two processes can tell one at once
 }
 
 // What is worked out once for every SkyRoom on the Mac: the folder that `variable` names, else one of the user's caches.

@@ -15,6 +15,12 @@
   return parts.count ? [NSString stringWithFormat:@"some of %@, which SkyRoom can't fit into %@ (skyroom status)", [parts.array componentsJoinedByString:@", "], system] : nil;
 }
 
+- (NSArray<NSString *> *)lacksOf:(SRRequest *)r {
+  NSString *misfits = [self misfitsOf:r];
+  NSArray *lacks = [r.lacks ?: @[] arrayByAddingObjectsFromArray:misfits ? @[ misfits ] : @[]];
+  return lacks.count ? lacks : nil;
+}
+
 - (NSDictionary *)describeInstance:(SRRequest *)r {
   NSMutableDictionary *m = [@{ @"pid": @(r.pid), @"title": r.title ?: @"", @"executable": r.argv.firstObject ?: @"",
                                @"runtime": [self systemOf:r],
@@ -45,9 +51,7 @@
     m[@"suspended"] = @YES;
   }
   m[@"log"] = r.logPath;
-  NSString *misfits = [self misfitsOf:r];
-  NSArray *lacks = [r.lacks ?: @[] arrayByAddingObjectsFromArray:misfits ? @[ misfits ] : @[]];
-  m[@"lacks"] = lacks.count ? lacks : nil;
+  m[@"lacks"] = [self lacksOf:r];
   return m;
 }
 

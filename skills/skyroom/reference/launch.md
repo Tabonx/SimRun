@@ -55,5 +55,5 @@ find SkyRoom's helpers and other agents' apps.
 
 - An app linked with the SDK of iOS 27 or later must use scenes: a SwiftUI `App`, or a UIKit app with a `UIScene` configuration.
 - watchOS apps don't run. An iPhone app runs without the Watch app in it.
-- If `run` says that SkyRoom can't fit some part of itself into the system, which then is newer than it, check what has to do with
-  that part in a simulator before you blame the app.
+- If `run` says that SkyRoom can't fit some part of itself into the system, it doesn't know that version of iOS or macOS yet. Check
+  what has to do with that part in a simulator, or outside SkyRoom, before you blame the app.

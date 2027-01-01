@@ -54,7 +54,7 @@ static NSArray<NSString *> *FilesOf(NSDictionary *d) {
     [self->_runs giveUp:request because:@"Its skyroom went away"];
   };
   r.onMove = ^(SRRequest *moved) {
-    NSString *misfits = moved.state == SRRunUsable ? [self misfitsOf:moved] : nil;
+    NSString *misfits = moved.state == SRRunUsable || moved.state == SRRunEnded ? [self misfitsOf:moved] : nil;
     if (misfits) {
       [moved.client send:@{ @"lacks": misfits }];
     }
