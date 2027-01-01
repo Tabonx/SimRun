@@ -158,6 +158,7 @@ struct ValuesView: View {
       Menu("Merge") { Button("Squash") {} } primaryAction: {}
       LabeledContent("Save as") { Menu("PDF") { Button("Text") {} } primaryAction: {} }
       Button("OK") {}.accessibilityLabel("Accept")
+      Button("Bread") {}.accessibilityValue("Rye")
       LabeledContent("Rating") { Image(systemName: "star.fill").accessibilityLabel("Favorite") }
       LabeledContent("Size") {
         Text("4 KB")

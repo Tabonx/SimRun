@@ -277,7 +277,7 @@ static NSMutableDictionary *Record(id e, NSArray *groups, CGRect clip, NSUIntege
     value = @"";
   } else if ([Get(e, NSAccessibilityValueAttribute) isKindOfClass:NSDate.class] && [e respondsToSelector:@selector(datePickerElements)]) {
     value = DateOf(e);
-  } else if ([role isEqual:@"button"] || [role isEqual:@"columnheader"]) {
+  } else if ([axRole isEqual:NSAccessibilityColorWellRole]) {   // AppKit's own name of the color
     value = @"";
   } else if ([@[ @"textbox", @"searchbox", @"combobox" ] containsObject:role]) {   // an empty one's value is its placeholder, as on iOS
     if ([subrole isEqual:NSAccessibilitySecureTextFieldSubrole]) {   // as on iOS
