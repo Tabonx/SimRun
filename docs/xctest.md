@@ -8,6 +8,7 @@ skill's [test.md](../skills/skyroom/reference/test.md) shows how to use them. `m
 - After a crash a new process goes on with the tests after it. When several Swift Testing tests ran at once and the backtrace names
   none of them, they run again, one half and then the other, and so on with each half that crashes. If they hung, they run one by
   one. What ran and the backtrace go to stderr before that. A test with arguments that was between two cases runs again with all of them.
+- A selected test that has no result in the end is a failure, whatever the reason.
 - With `-j` a suite stays in one process unless it is larger than a process's share.
 
 ## How the tests run
@@ -28,6 +29,10 @@ Their process is a hidden and confined copy, also of the `xctest` tool ([macos.m
 - The frameworks are the installed Xcode's, found with `DYLD_FRAMEWORK_PATH`.
 - `ide.m` is Xcode: it hands XCTest the configuration, asks for the list of tests and says which to run. Results go to `skyroom
   test` as lines of JSON over a FIFO, each before the test goes on.
+- XCTest's names of tests have no module. It takes one for a test in the module of the product, and if that is not set, runs nothing of Swift
+  Testing by it. So `ide.m` asks for every test in each module that the process has types of, and for all tests as Xcode does, by one identifier.
+  What it can't find by name is a test in an extension of a type of the system's or of Objective-C, and one outside of a suite in a module
+  without types.
 - `daemon.m` is testmanagerd, as an object with NSXPCConnection's methods. Nothing leaves the process.
 - The process of a test that fails with `continueAfterFailure = false` ends with status 75, and another goes on.
 - An exit test (`#expect(processExitsWith:)`) starts the process again, which inherits the sandbox and the environment, and with it

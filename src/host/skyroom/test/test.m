@@ -124,6 +124,7 @@ extern char **environ;
 @implementation TestRun {
   NSMutableArray<NSDictionary *> *_results;   // { target, test, name, status, duration, issues, output, profile }
   NSMutableDictionary<NSString *, NSMutableDictionary *> *_resultOf;   // by target/test
+  NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *_selected;   // the tests that XCTest was asked to run, by target
   NSMutableArray<NSDictionary *> *_work;      // { target, shard, shards }
   NSString *_directory;
 }
@@ -132,6 +133,7 @@ extern char **environ;
   if ((self = [super init])) {
     _results = [NSMutableArray array];
     _resultOf = [NSMutableDictionary dictionary];
+    _selected = [NSMutableDictionary dictionary];
     _work = [NSMutableArray array];
     char dir[PATH_MAX];
     snprintf(dir, sizeof dir, "%sskyroom-test.XXXXXX", NSTemporaryDirectory().fileSystemRepresentation);
@@ -471,6 +473,11 @@ static void Drain(int fd, NSMutableData *data) {
     for (NSString *t in e[@"tests"]) {
       gJSON ? PrintJSON(@{ @"target": target.name, @"test": t }) : (void)printf("%s/%s\n", target.name.UTF8String, t.UTF8String);
     }
+  } else if ([event isEqual:@"selected"]) {
+    @synchronized(self) {
+      _selected[target.name] = _selected[target.name] ?: [NSMutableSet set];
+      [_selected[target.name] addObjectsFromArray:e[@"tests"]];
+    }
   } else if ([event isEqual:@"start"] && r) {   // with other arguments, at the same time
     r[@"cases"] = @([r[@"cases"] intValue] + 1);
     return YES;
@@ -680,7 +687,27 @@ static NSSet<NSString *> *ProfilesOf(NSString *app) {   // nil: SkyRoom didn't s
   }
 }
 
+// A test that was selected and has no result is a failure. Unless the target has one: that says why its tests didn't run. XCTest may have
+// listed a test without the () with which it reports it.
+- (void)failMissing {
+  BOOL named = self.options[@"only"] || self.options[@"skip"] || self.options[@"jobs"];
+  for (NSString *target in _selected) {
+    if (_resultOf[[NSString stringWithFormat:@"%@/%@", target, target]]) {
+      continue;
+    }
+    for (NSString *test in [_selected[target].allObjects sortedArrayUsingSelector:@selector(compare:)]) {
+      NSString *key = [NSString stringWithFormat:@"%@/%@", target, test];
+      if (!_resultOf[key] && !_resultOf[[key stringByAppendingString:@"()"]]) {
+        NSString *hint = named ? @". Without --only, --skip and --jobs it also runs tests that it doesn't find by name" : @"";
+        [self add:@{ @"target": target, @"test": test, @"status": @"failed",
+                     @"issues": @[ @{ @"message": [@"didn't run, and XCTest didn't say why" stringByAppendingString:hint] } ] }];
+      }
+    }
+  }
+}
+
 - (int)summarize:(NSTimeInterval)seconds {
+  [self failMissing];
   NSArray *failed = [_results filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, id b) {
     return Failed(r);
   }]];

@@ -45,6 +45,11 @@ failed LegacyTests/testThrows()
 skipped LegacyTests/testSkips()
 expected failure LegacyTests/testExpectedFailure()
 passed LegacyTests/testAwaits()
+passed LegacyTests/testOfALinkedModule()
+failed LinkedTests/fails()
+passed LinkedTests/takes(number:)
+skipped LinkedTests/takesNothing(number:)
+skipped DisabledTests/isOff()
 failed StoppedTests/test1StopsAtItsFirstFailure()
 passed StoppedTests/test2RunsAfterwards()
 passed ModernTests/passes()
@@ -69,10 +74,30 @@ skipped CutTests/crashesFirst()
 skipped CutTests/crashesLater(n:)
 skipped RunLoopTests/startsATimerThatCrashes()
 skipped RunLoopTests/runsTheRunLoop()
+passed NamesakeTests/testRunsOnce()
+passed RenamedTests/testOfALinkedModule()
+passed RenamedTests/testPasses()
+skipped RenamedTests/testCrashes()
 passed NamedTests/Nested/takes(number:)
 passed Příběhy/čte()
 passed outsideOfASuite()'
 bundle=build/xctest/UnitTests.xctest
+
+# library <platform> <folder>: a library with tests, in the process of a bundle
+library() {
+  python3 -c '
+import plistlib, sys
+agent = f"__PLATFORMS__/{sys.argv[1]}.platform/Developer/Library/Xcode/Agents/xctest"
+plistlib.dump({"UnitTests": {"BlueprintName": "UnitTests", "TestHostPath": agent, "TestBundlePath": sys.argv[2] + "/UnitTests.xctest",
+                             "EnvironmentVariables": {"DYLD_INSERT_LIBRARIES": sys.argv[2] + "/libLoaded.dylib"}}}, open(sys.argv[3], "wb"))' $1 $ROOT/$2 $work/library.xctestrun
+  check "tests in a library" 1 "$3
+passed LoadedTests/passes()
+passed String/inASuiteOfTheSystem()
+passed outsideOfASuiteInALibrary()" $work/library.xctestrun
+  check "tests in a library by name, one of them not to be found by it" 1 "passed LoadedTests/passes()
+passed outsideOfASuiteInALibrary()
+failed String/inASuiteOfTheSystem()" --only LoadedTests --only outsideOfASuiteInALibrary --only String $work/library.xctestrun
+}
 
 if part bundle; then
 check "an app's tests" 1 "$own
@@ -86,6 +111,10 @@ check "a test bundle on its own, in two processes" 1 "$own
 skipped DeadlyTests/test2Hangs()
 skipped LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 --junit $work/junit.xml $bundle
+library iPhoneSimulator build/xctest "$own
+skipped DeadlyTests/test2Hangs()
+skipped LegacyTests/testWindowOfTheHost()
+failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()"
 guarded=$SKYROOM_DATA/guarded/$PROFILE
 trap 'rm -rf $guarded' EXIT
 mkdir -p $guarded && cp -Rc $bundle $guarded
@@ -94,7 +123,7 @@ grep -q "UnitTests.xctest is in a folder that macOS guards" $work/refused || fai
 python3 -c '
 import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
-sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("38", "8", "20", 38))' $work/junit.xml || fail "the JUnit report"
+sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("47", "9", "23", 47))' $work/junit.xml || fail "the JUnit report"
 fi
 
 if part cases; then
@@ -164,6 +193,9 @@ CRASH_TOGETHER=cut skyroom test -p $PROFILE --only CutTests $host > $work/cut 2>
 grep -q "✗ CutTests/cases(n:) failed" $work/cut && grep -q "^3 tests: 0 passed, 3 failed" $work/cut || fail "a test that others' crashes stopped between its cases"
 CRASH_TOGETHER=timer check "a crash in what another test's run loop called" 1 "crashed RunLoopTests/startsATimerThatCrashes()
 passed RunLoopTests/runsTheRunLoop()" --only RunLoopTests $host
+CRASH_TOGETHER=renamed check "a crash in a class with another name in Objective-C" 1 "crashed RenamedTests/testCrashes()
+passed RenamedTests/testOfALinkedModule()
+passed RenamedTests/testPasses()" --only RenamedTests $host
 cp $TESTS/crashtest $work/Host$$
 for (( try = 1; try <= 40; try++ )); do skyroom run $work/Host$$ segv 2>&1 | grep -q "macOS wrote no report of this crash" && break; done
 for (( try = 1; try <= 5; try++ )); do   # now and then macOS takes an equal crash for a new one and does save it
@@ -214,6 +246,9 @@ failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" $mac/MacTest.app
 check "a macOS test bundle on its own, in two processes" 1 "$mac_own
 skipped LegacyTests/testWindowOfTheHost()
 failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()" --jobs 2 $mac/UnitTests.xctest
+library MacOSX $mac "$mac_own
+skipped LegacyTests/testWindowOfTheHost()
+failed XCTestRunTests/testTakesItsArgumentsAndEnvironment()"
 # The other bundle can't be loaded, so a run that starts it fails. It is left out only when its binary shows that the suite isn't there
 mkdir $work/two && ditto $mac/UnitTests.xctest $work/two/UnitTests.xctest && ditto $mac/UnitTests.xctest $work/two/Other.xctest
 cp build/bin/skyroom $work/two/Other.xctest/Contents/MacOS/UnitTests
@@ -222,7 +257,8 @@ import plistlib, sys
 agent = "__PLATFORMS__/MacOSX.platform/Developer/Library/Xcode/Agents/xctest"
 plistlib.dump({n: {"BlueprintName": n, "TestHostPath": agent, "TestBundlePath": f"__TESTROOT__/{n}.xctest"} for n in ("Other", "UnitTests")}, open(sys.argv[1], "wb"))' $work/two/two.xctestrun
 check "a suite of one bundle of two" 0 "passed NamedTests/Nested/takes(number:)
-passed LegacyTests/testPasses()" --only NamedTests --only LegacyTests/testPasses $work/two/two.xctestrun
+passed LinkedTests/takes(number:)
+passed LegacyTests/testPasses()" --only NamedTests --only "LinkedTests/takes(number:)" --only LegacyTests/testPasses $work/two/two.xctestrun
 for name test in Příběhy "Příběhy/čte()" outsideOfASuite "outsideOfASuite()"; do
   check "every bundle for $name" 1 "failed Other
 passed $test" --only $name $work/two/two.xctestrun
