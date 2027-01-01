@@ -110,8 +110,7 @@ int main(int argc, char **argv) {
   if (argc > 1 && !strcmp(argv[1], "quick")) {
     unsetenv("SPAWNTEST_DELAY");
     int error = start(&pid, (char *[]){ gSelf, "sleep", NULL });
-    kill(pid, SIGKILL);
-    return error || !ends(pid, 5, &status);
+    return error || kill(pid, SIGKILL) || !ends(pid, 5, &status);
   }
   setvbuf(stdout, NULL, _IOLBF, 0);
   survives_suspension("0", 0, 4);

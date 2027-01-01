@@ -62,7 +62,7 @@ finish() {
   [[ -n $pid ]] && $skyroom quit $pid > /dev/null 2>&1
   [[ -n $app_log ]] && cp $app_log $out/app.log 2> /dev/null
   if [[ -n $log_start ]]; then
-    if [[ -z $pid ]]; then   # SkyRoom quits an app that isn't usable yet once its client is gone
+    if [[ -n $launcher ]]; then   # SkyRoom quits an app that isn't usable yet once its client is gone
       kill $launcher 2> /dev/null
       for ((i = 0; i < 50; i++)); do
         [[ $(apps) == 0 ]] && break
@@ -113,13 +113,14 @@ eval "$($skyroom env)"
 lock server
 log_start=$(stat -f %z $SKYROOMD_LOG 2> /dev/null || print 0)
 exec {launch}< <(exec $skyroom run --detach --headless --mute --json --while $$ "${run_options[@]}" $app "${arguments[@]}" < /dev/null)
-launcher=$!
+launcher=$sysparams[procsubstpid]   # $! is 0 here, and `kill 0` ends the caller of this script too
 if ! read -r -t 55 -u $launch launched; then
   hung $($skyroom list --json | jq --arg path ${app:a} '.apps[] | select(.path == $path) | .pid')
   read -r -u $launch launched
 fi
 unlock
 pid=$(jq '.pid // empty' <<< $launched) app_log=$(jq -r '.log // .error.log // empty' <<< $launched)
+launcher=
 if [[ -z $pid ]]; then
   jq -r '.error | .message, .logTail[]?' <<< $launched >&2
   [[ -n $(jq '.error.exit.signal // empty' <<< $launched) ]] && crash
