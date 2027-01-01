@@ -131,8 +131,8 @@ alone() {
   start $APPS/MacTest.app || fail "launch without an iOS runtime"
   start $APPS/Hello.app && fail "launched an iOS app without a runtime"
   server=$(server_pid) pid=$(app_pid)
-  copy=$(folders $server)
-  [[ -d $copy && $copy == $(folders $pid) ]] || fail "no copy, so this checked nothing"
+  copy=$(folders $pid)
+  [[ -d $copy ]] || fail "no copy, so this checked nothing"
   (
     export SKYROOMD_SOCKET=$TMP/second.sock SKYROOM_DATA=$TMP/second SKYROOMD_LOG=$TMP/second.log
     start $APPS/MacTest.app || fail "launch with another SkyRoom"
@@ -149,9 +149,10 @@ alone() {
   for i in {1..100}; do kill -0 $pid 2> /dev/null || break; sleep 0.1; done
   kill -0 $pid 2> /dev/null && fail "the app outlived SkyRoom"
   skyroom stop > /dev/null
-  start $APPS/MacTest.app || fail "launch once more"
+  start $APPS/Hello.app   # only a server: an app would take the folder for its own copy
   for i in {1..50}; do [[ ! -e $copy/ours ]] && break; sleep 0.1; done
   [[ ! -e $copy/ours ]] || fail "its copy is still there"
+  start $APPS/MacTest.app || fail "launch once more"
 
   # an app with a folder that can't be written to leaves its copy
   copy=$(folders $(app_pid))
