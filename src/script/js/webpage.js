@@ -8,6 +8,27 @@
 // into view, tells whether it is a field that is only read, or at which of the points, in parts of its box, it takes a click ("reach").
 const read = (n, act, ...more) => {
   const nodes = globalThis.skyroomNodes ??= { number: new WeakMap(), byNumber: new Map(), last: Math.floor(Math.random() * 2 ** 50) };
+  // A framework puts "Count: " and "3" next to each other as two texts, with a comment between them: they are one.
+  const isText = node => node?.nodeType === Node.TEXT_NODE;
+  const beside = (node, way) => {
+    do {
+      node = node[way];
+    } while (node?.nodeType === Node.COMMENT_NODE);
+    return isText(node) ? node : null;
+  };
+  const textsFrom = node => {
+    const texts = [];
+    for (; node; node = beside(node, 'nextSibling')) {
+      texts.push(node);
+    }
+    return texts;
+  };
+  const rectOf = node => {
+    const range = node.ownerDocument.createRange(), last = textsFrom(node).at(-1);
+    range.setStart(node, 0);
+    range.setEnd(last, last.length);
+    return range.getBoundingClientRect();
+  };
   // { free: the index of the first point where the element takes a click itself }, or { over: what is in the way as CSS has it, n: its number
   // if it has one, inside: the numbers in it }. A text, a heading or an image doesn't `act`: a click on what it is in is as good.
   const reach = (node, e, points, acts) => {
@@ -36,9 +57,7 @@ const read = (n, act, ...more) => {
         own = frame;
       }
     };
-    const range = e.ownerDocument.createRange();
-    range.selectNodeContents(node);
-    const box = (node === e ? e : range).getBoundingClientRect(), covers = points.map(coverAt), free = covers.indexOf(null);
+    const box = node === e ? e.getBoundingClientRect() : rectOf(node), covers = points.map(coverAt), free = covers.indexOf(null);
     if (free >= 0) {
       return { free };
     }
@@ -123,6 +142,17 @@ const read = (n, act, ...more) => {
     }
     return role === 'slider' ? String(e.value ?? e.getAttribute('aria-valuenow') ?? '') : '';
   };
+  const testIdOf = e => e.getAttribute('data-testid') || e.getAttribute('data-test-id');
+  const withTestId = new Set();
+  // An element that isn't listed itself gives its test ID to the only element in it, or to the one field beside its label.
+  const pass = (id, inner) => {
+    const fields = inner.filter(e => ['textbox', 'searchbox', 'combobox', 'slider', 'switch', 'checkbox', 'radio'].includes(e.role));
+    const named = inner.length === 1 ? inner[0] : fields.length === 1 && inner.every(e => e === fields[0] || e.role === 'text') ? fields[0] : null;
+    if (named && !withTestId.has(named)) {
+      named.id = id;
+      withTestId.add(named);
+    }
+  };
   const cut = (a, b) => {
     const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
     return { x, y, width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x), height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y) };
@@ -140,15 +170,14 @@ const read = (n, act, ...more) => {
     }
     nodes.byNumber.set(n, new WeakRef(node));
     const box = boxOf(rect, at);
-    out.push({ n, role, box, seen: cut(box, at.clip), ...more });
+    out.push({ n, role, box, seen: cut(box, at.clip), domId: node.id ?? '', ...more });
+    return out.at(-1);
   };
   const visit = (e, at) => {
-    if (e.nodeType === Node.TEXT_NODE) {
-      const name = tidy(e.data);
+    if (isText(e)) {
+      const name = beside(e, 'previousSibling') ? '' : tidy(textsFrom(e).map(text => text.data).join(''));
       if (name) {
-        const range = e.ownerDocument.createRange();
-        range.selectNodeContents(e);
-        add(e, 'text', range.getBoundingClientRect(), at, { name });
+        add(e, 'text', rectOf(e), at, { name });
       }
       return;
     }
@@ -164,9 +193,12 @@ const read = (n, act, ...more) => {
       const role = roleOf(e);
       if (role && !(role === 'heading' && findIn(e, 'a[href], button, input'))) {
         const pressed = e.getAttribute('aria-selected') ?? e.getAttribute('aria-pressed') ?? e.getAttribute('aria-current');
-        add(e, role, e.getBoundingClientRect(), at, { name: nameOf(e, role), value: valueOf(e, role), id: e.id, picks: /^(date|datetime-local|month|time|week)$/.test(e.type),
+        const added = add(e, role, e.getBoundingClientRect(), at, { name: nameOf(e, role), value: valueOf(e, role), id: testIdOf(e) || e.id, picks: /^(date|datetime-local|month|time|week)$/.test(e.type),
           selected: !!pressed && pressed !== 'false', disabled: e.disabled === true || e.getAttribute('aria-disabled') === 'true',
           focused: e.ownerDocument.hasFocus() && e.getRootNode().activeElement === e });
+        if (testIdOf(e)) {
+          withTestId.add(added);
+        }
         return;
       }
       if (e.tagName === 'IFRAME' || e.tagName === 'FRAME') {
@@ -184,7 +216,11 @@ const read = (n, act, ...more) => {
     if (style.position !== 'static' || style.transform !== 'none') {
       at = { ...at, placed: at.clip };
     }
+    const before = out.length, id = testIdOf(e);
     inside(e).forEach(k => visit(k, at));
+    if (id) {
+      pass(id, out.slice(before));
+    }
   };
   if (document.body) {
     const all = { x: -1e7, y: -1e7, width: 2e7, height: 2e7 };

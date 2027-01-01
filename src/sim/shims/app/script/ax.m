@@ -326,7 +326,7 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
     p = CGPointMake(CGRectGetMidX(vis), CGRectGetMidY(vis));
   }
   NSString *ref = SRRefInRow(e, gRow);
-  return @{ @"ref": ref, @"row": SRRowIn(gRow, ref), @"role": role, @"name": name, @"value": value, @"id": ident ?: @"",
+  return @{ @"ref": ref, @"row": SRRowIn(gRow, ref), @"role": role, @"name": name, @"value": value, @"id": ident ?: @"", @"domId": SRWebDOMID(e) ?: ident ?: @"",
             @"traits": SRTraitNames(t), @"selected": @((BOOL)((t & UIAccessibilityTraitSelected) != 0)),
             @"disabled": @((BOOL)((t & UIAccessibilityTraitNotEnabled) != 0)), @"focused": @(focused),
             @"frame": SRRect(f), @"visible": @(visible), @"visibleFrame": SRRect(visible ? vis : CGRectZero),
