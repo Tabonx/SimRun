@@ -13,6 +13,7 @@
 //   js/*.js       the API scripts use (app, expect, objc), built on the native functions; embedded at build time
 //
 // Env: SCRIPT_VERBOSE (log timings to stderr).
+#include <QuartzCore/QuartzCore.h>
 #include <mach/mach_time.h>
 #include "platform.h"
 #include "protocol.h"
@@ -62,6 +63,7 @@ id SRTakeSettings(JSValue *changes, NSString *(*change)(NSDictionary<NSString *,
 // ---------------------------------------------------------------- the channel to SkyRoom (protocol.h, SR_MSG_SCRIPT_*)
 static mach_port_t gScriptPort;
 static mach_port_t gReply;   // the last script's, while it runs; main thread
+static NSMutableSet<NSNumber *> *gFilmed;   // the same of all that are filmed
 static NSMutableDictionary<NSNumber *, SRScript *> *gScripts;   // the running ones, by the port their output goes to
 
 static void SRSendOutput(mach_port_t reply, uint32_t kind, NSString *text) {
@@ -72,6 +74,12 @@ static void SRSendOutput(mach_port_t reply, uint32_t kind, NSString *text) {
   kern_return_t kr = mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 5000, MACH_PORT_NULL);
   if (kr != KERN_SUCCESS) {
     LOG("couldn't send script output (kind %u): 0x%x", kind, kr);
+  }
+}
+
+void SRScriptPointer(CGPoint p, BOOL down) {
+  for (NSNumber *reply in gFilmed) {
+    SRSendOutput(reply.unsignedIntValue, SR_SCRIPT_POINTER, [NSString stringWithFormat:@"%f %f %f %d", CACurrentMediaTime(), p.x, p.y, down]);
   }
 }
 
@@ -86,6 +94,7 @@ static void SRAnswer(NSString *source, uint32_t flags, mach_port_t reply) {
       SRSendOutput(reply, kind, text);
       SRLifecycleScriptEnded();
       gReply = gReply == reply ? MACH_PORT_NULL : gReply;
+      [gFilmed removeObject:@(reply)];
       @synchronized (gScripts) {
         [gScripts removeObjectForKey:@(reply)];
         mach_port_deallocate(mach_task_self(), reply);
@@ -99,6 +108,10 @@ static void SRAnswer(NSString *source, uint32_t flags, mach_port_t reply) {
   SRRunOnMain(0, ^{
     SRScriptWhenAtRest(^{
       gReply = reply;
+      if (flags & SR_SCRIPT_FLAG_FILMED) {
+        gFilmed = gFilmed ?: [NSMutableSet set];
+        [gFilmed addObject:@(reply)];
+      }
       [script start];
     });
   });

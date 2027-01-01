@@ -147,7 +147,7 @@ static kern_return_t ask(mach_port_t app, int what, mach_msg_header_t *reply, ma
   mach_port_mod_refs(task, answer, MACH_PORT_RIGHT_RECEIVE, -1);
   return kr == KERN_SUCCESS && (reply->msgh_id != what || !(reply->msgh_bits & MACH_MSGH_BITS_COMPLEX)) ? MACH_RCV_INVALID_TYPE : kr;
 }
-BOOL SRCopyWindows(mach_port_t app, IOSurface *__strong *windows, CGRect *where, BOOL *seen) {
+BOOL SRCopyWindows(mach_port_t app, IOSurface *__strong *windows, CGRect *where, double *scale) {
   union {
     sr_windows_msg_t m;
     char buf[sizeof(sr_windows_msg_t) + MAX_TRAILER_SIZE];
@@ -159,7 +159,7 @@ BOOL SRCopyWindows(mach_port_t app, IOSurface *__strong *windows, CGRect *where,
   mach_msg_destroy(&u.m.h);
   *windows = surface;
   *where = surface ? CGRectMake(u.m.x, u.m.y, surface.width, surface.height) : CGRectNull;
-  *seen = u.m.scale > 0;
+  *scale = u.m.scale;
   return YES;
 }
 static NSDictionary *ask_for_picture(mach_port_t app) {

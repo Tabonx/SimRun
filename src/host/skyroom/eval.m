@@ -138,7 +138,7 @@ const Command EvalCommand = {
   .options = OPTIONS(PROFILE_OPTION,
                      { @"-f, --file", @"<file>", @"file", @"the script is in this file" },
                      { @"--snapshot", nil, @"snapshot", @"then print the screen as text (app.snapshot()) once the UI has settled; it needs no script" },
-                     { @"--video", @"<file.mp4>", @"video", @"film the app meanwhile, from the first change on screen to the last" },
+                     { @"--video", @"<file.mp4>", @"video", @"film the app meanwhile, from the first change or touch on screen to the last" },
                      { @"--sheet", @"<file.png>", @"sheet", @"up to 24 frames of that in one image, each with its time" },
                      { @"--timeout", @"<s>", @"timeout", @"when to end the script (default 60, 0: never); it also ends when skyroom does", kNumber }),
   .least = 1,

@@ -152,8 +152,10 @@ typedef struct {
 // gives up on it by destroying its port.
 // SR_SCRIPT_SCREENSHOT asks the host to save the screen: JSON { id, path }. It answers with SR_MSG_SCRIPT_ANSWER to the
 // script port, with a send right to the same port and in `data` JSON { id, path } or { id, error }.
-enum { SR_SCRIPT_SOURCE = 0, SR_SCRIPT_LOG, SR_SCRIPT_RESULT, SR_SCRIPT_EXCEPTION, SR_SCRIPT_SNAPSHOT, SR_SCRIPT_WARNING, SR_SCRIPT_SCREENSHOT, SR_SCRIPT_CANCELLING };
-enum { SR_SCRIPT_FLAG_SNAPSHOT = 1, SR_SCRIPT_FLAG_JSON = 2 };
+// SR_SCRIPT_POINTER, with SR_SCRIPT_FLAG_FILMED, is where the script has just put its finger or the mouse, for the film: "time x y down", by
+// the app's clock, in scene points or, in a macOS app, points from the upper left corner of the main display.
+enum { SR_SCRIPT_SOURCE = 0, SR_SCRIPT_LOG, SR_SCRIPT_RESULT, SR_SCRIPT_EXCEPTION, SR_SCRIPT_SNAPSHOT, SR_SCRIPT_WARNING, SR_SCRIPT_SCREENSHOT, SR_SCRIPT_CANCELLING, SR_SCRIPT_POINTER };
+enum { SR_SCRIPT_FLAG_SNAPSHOT = 1, SR_SCRIPT_FLAG_JSON = 2, SR_SCRIPT_FLAG_FILMED = 4 };
 typedef struct {
   mach_msg_header_t h;
   mach_msg_body_t b;

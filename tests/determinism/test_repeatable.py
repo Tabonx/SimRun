@@ -134,6 +134,20 @@ class Clock(RepeatTest):
         self.assertLessEqual(film["frames"], film["seconds"] * 60 + 2)
         self.assertGreater(min(os.path.getsize(video), os.path.getsize(sheet)), 0)
 
+    def test_films_a_touch_the_same_each_time(self):
+        sheets = []
+        for i in range(2):
+            self.launch(*MANUAL)
+            sheet = self.path(f"touch{i}.png")
+            self.eval("await app.waitForIdle()")
+            status, reply = skyroom_json("eval", "RepeatTest", "--sheet", sheet, "await app.swipe(100, 700, 300, 700, { duration: 300 }); await app.clock.runFor(1000)")
+            self.assertEqual(status, 0, reply)
+            self.assertLessEqual(reply["recording"]["frames"], reply["recording"]["seconds"] * 60 + 2)
+            with open(sheet, "rb") as f:
+                sheets.append(f.read())
+            skyroom("quit", "RepeatTest")
+        self.assertEqual(*sheets)
+
     def test_faster(self):
         self.launch("--clock", "10", "--date", "2020-02-29", "--time-zone", "America/New_York")
         now = "return app.clock.now().getTime()"

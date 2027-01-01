@@ -101,6 +101,27 @@ class Scripts(unittest.TestCase):
             self.assertEqual((status, reply["recording"]["frames"]), (1, 1), reply)
             self.assertGreater(os.path.getsize(video), 0)
 
+    def test_films_a_touch_that_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            sheet, bmp = os.path.join(folder, "touch.png"), os.path.join(folder, "touch.bmp")
+            status, reply = skyroom_json("eval", "FailTest", "--sheet", sheet, "await app.swipe(100, 700, 300, 700, { duration: 300 }); return app.screen().width")
+            self.assertEqual(status, 0, reply)
+            self.assertGreaterEqual(reply["recording"]["seconds"], 0.5, "the swipe, and the fading after it")
+            self.assertGreaterEqual(reply["recording"]["frames"], 20)
+            subprocess.run(["sips", "-s", "format", "bmp", sheet, "--out", bmp], check=True, capture_output=True)
+            with open(bmp, "rb") as file:
+                data = file.read()
+        start, (width, height), bits = struct.unpack_from("<I", data, 10)[0], struct.unpack_from("<ii", data, 18), struct.unpack_from("<H", data, 28)[0]
+
+        def marked(x):
+            """in which of the stills of the first row, 240 pixels wide, the finger is there"""
+            row, scale = 26 + int(700 * 240 / reply["value"]), 240 / reply["value"]
+            line = start + (row if height < 0 else height - 1 - row) * ((width * bits + 31) // 32 * 4)
+            colors = [data[line + int(8 + 248 * i + x * scale) * bits // 8:][:3] for i in range(width // 248)]
+            return [i for i, color in enumerate(colors) if max(abs(a - b) for a, b in zip(color, colors[0])) > 20]
+        first, later = marked(100), marked(150)
+        self.assertTrue(first and later and max(first) < min(later), (first, later))
+
     def test_saves_the_screen_in_the_folder_of_its_client(self):
         with tempfile.TemporaryDirectory() as folder:
             done = skyroom("eval", "FailTest", "app.screenshot({ path: 'new/screen.png' })", cwd=folder)

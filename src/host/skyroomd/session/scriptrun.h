@@ -7,6 +7,7 @@
 
 @interface SRScriptRun : NSObject
 // `output` is called on a background queue: with each console line ("log") and probable mistake ("warning"), with
+// SR_SCRIPT_FLAG_FILMED where it puts a finger or the mouse ("pointer"), with
 // SR_SCRIPT_FLAG_SNAPSHOT the screen as text once the script has ended and the UI has settled ("snapshot"), then once
 // with the outcome: "result" (the script's value, possibly empty), "exception" (it threw, or was cancelled), "gone"
 // (the app went away first) or "stuck" (it was cancelled, and the app doesn't react). nil if the app's port is dead.

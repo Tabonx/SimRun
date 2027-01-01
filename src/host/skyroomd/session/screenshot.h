@@ -13,5 +13,5 @@
 @end
 
 // What the window server has composed of the windows of a macOS app right now, nil if none is open, and where that is on the display, in
-// pixels. Not `seen`: a window is open, but there is no picture. NO: the app doesn't answer. Not on the main thread.
-BOOL SRCopyWindows(mach_port_t app, IOSurface *__strong *windows, CGRect *where, BOOL *seen);
+// pixels. Scale 0: a window is open, but there is no picture. NO: the app doesn't answer. Not on the main thread.
+BOOL SRCopyWindows(mach_port_t app, IOSurface *__strong *windows, CGRect *where, double *scale);
