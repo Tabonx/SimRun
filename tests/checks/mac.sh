@@ -6,12 +6,20 @@
 fail() { echo "FAIL $1"; cat $TMP/out; tail -20 $SKYROOMD_LOG; exit 1; }
 says() { grep -qF -- "$1" $TMP/out || fail "$2 doesn't say \"$1\""; }
 start() { skyroom run --detach --headless --mute "$@" > $TMP/out 2>&1; }
-copies() { print -l $(getconf DARWIN_USER_TEMP_DIR)/*skyroom*.mac/$1-*(N); }
+# the folders a server or an app has taken, and keeps from others
+folders() { lsof -a -p $1 -Fn | sed -n 's,^n\(.*skyroom.*\.mac/run-[0-9]*\)\.lock$,\1,p'; }
+let_go() {   # <server>: it has deleted what its apps had
+  for i in {1..50}; do [[ -z $(folders $1) ]] && return; sleep 0.1; done
+  fail "left copies: $(folders $1)"
+}
+server_pid() { skyroom status --json | answer '["pid"]'; }
+app_pid() { skyroom list --json | answer '["apps"][0]["pid"]'; }
 answer() { python3 -c "import json, sys; print(json.load(sys.stdin)$1)"; }
 
 runs() {
-  app=$APPS/MacTest.app server=$(skyroom status --json | answer '["pid"]')
+  app=$APPS/MacTest.app
   start $app || fail "launch"
+  server=$(server_pid)
   for text in "MacTest is running: pid" "runs without: extensions and XPC services" Service.xpc; do says $text "run"; done
   skyroom list --json > $TMP/out
   says '"platform":"macOS"' "list"; says '"device":"Mac"' "list"
@@ -61,7 +69,11 @@ runs() {
   skyroom quit MacTest > $TMP/out 2>&1 || fail "quit one that refuses"
   MACTEST_HANG=1 start --timeout 3 $app; (( $? == 5 )) || fail "status of one that hangs at its start"
   says "hasn't finished launching within 3 s" "run"
-  start $app || fail "launch again"
+  for profile in default other; do skyroom run --detach --headless --mute -p $profile $app > $TMP/$profile & done; wait
+  (( $(folders $server | sort -u | wc -l) == 2 )) || fail "launch two at once: $(folders $server) $(<$TMP/default) $(<$TMP/other)"
+  copy=$(folders $(app_pid))
+  [[ -d $copy/MacTest.app ]] || fail "the app doesn't keep its folder: $copy"
+  skyroom quit MacTest -p other || fail "quit one of two"
   skyroom eval MacTest "objc.send('Probe', 'hang')" > /dev/null
   skyroom quit MacTest > $TMP/out 2>&1 || fail "quit one that hangs"
 
@@ -86,8 +98,7 @@ runs() {
   MACTEST_CRASH=1 start $app; (( $? == 6 )) || fail "status of a crash at launch"
   says "asked to crash at launch" "run"
   MACTEST_CRASH=1 skyroom run --headless --mute $app > $TMP/out 2>&1; (( $? > 128 )) || fail "status of an attached crash"
-  for i in {1..50}; do [[ -z $(copies $server) ]] && break; sleep 0.1; done
-  [[ -z $(copies $server) ]] || fail "left copies: $(copies $server)"
+  let_go $server
 }
 
 refused() {
@@ -115,20 +126,42 @@ refused() {
   skyroom quit MacTest -p $PROFILE
 }
 
-# Without an iOS runtime, and when SkyRoom is killed: the app ends, and the next SkyRoom removes its copy.
+# Without an iOS runtime, and when SkyRoom is killed: the app ends, and the next SkyRoom removes its copy, not before.
 alone() {
   skyroom stop > /dev/null
   export SKYROOM_RUNTIME_ROOT=/nowhere
   start $APPS/MacTest.app || fail "launch without an iOS runtime"
   start $APPS/Hello.app && fail "launched an iOS app without a runtime"
-  server=$(skyroom status --json | answer '["pid"]') pid=$(skyroom list --json | answer '["apps"][0]["pid"]')
-  [[ -n $(copies $server) ]] || fail "no copy, so this checked nothing"
+  server=$(server_pid) pid=$(app_pid)
+  copy=$(folders $server)
+  [[ -d $copy && $copy == $(folders $pid) ]] || fail "no copy, so this checked nothing"
+  (
+    export SKYROOMD_SOCKET=$TMP/second.sock SKYROOM_DATA=$TMP/second SKYROOMD_LOG=$TMP/second.log
+    start $APPS/MacTest.app || fail "launch with another SkyRoom"
+    other=$(folders $(app_pid))
+    skyroom stop > /dev/null
+    [[ $other == *.mac/run-* && $other != $copy ]] || fail "two SkyRooms in one folder: $copy, $other"
+  ) || exit 1
+  kill -STOP $pid   # so that it outlives SkyRoom
   kill -9 $server
+  start $APPS/MacTest.app || fail "launch after SkyRoom was killed"
+  [[ $(folders $(app_pid)) != $copy && -d $copy/MacTest.app ]] || fail "the folder of an app that still runs was taken"
+  kill -CONT $pid
   for i in {1..100}; do kill -0 $pid 2> /dev/null || break; sleep 0.1; done
   kill -0 $pid 2> /dev/null && fail "the app outlived SkyRoom"
-  start $APPS/MacTest.app || fail "launch after SkyRoom was killed"
-  for i in {1..50}; do [[ -z $(copies $server) ]] && break; sleep 0.1; done
-  [[ -z $(copies $server) ]] || fail "its copy is still there"
+  skyroom stop > /dev/null
+  start $APPS/MacTest.app || fail "launch once more"
+  for i in {1..50}; do [[ ! -d $copy || $copy == $(folders $(app_pid)) ]] && break; sleep 0.1; done
+  [[ ! -d $copy || $copy == $(folders $(app_pid)) ]] || fail "its copy is still there"
+
+  # an app with a folder that can't be written to leaves its copy
+  copy=$(folders $(app_pid))
+  mkdir $copy/kept && touch $copy/kept/file && chmod 555 $copy/kept || fail "$copy is gone"
+  trap 'chmod 755 $copy/kept; rm -rf $copy' EXIT
+  skyroom quit MacTest || fail "quit"
+  let_go $(server_pid)
+  start $APPS/MacTest.app || fail "launch beside a copy that can't be deleted"
+  [[ -f $copy/kept/file && $(folders $(app_pid)) != $copy ]] || fail "the copy was deleted, so this checked nothing"
 }
 $PART
 echo ok

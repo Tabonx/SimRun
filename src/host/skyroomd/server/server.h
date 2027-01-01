@@ -71,7 +71,7 @@
 void SRLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 #define LOG SRLog
 
-@class SRClient, SRRequest;
+@class SRClient, SRMacRun, SRRequest;
 // What has a profile, so that nobody else gets it: a run or, if it is nothing but this, the restoring of a state.
 @interface SRClaim : NSObject
 @property (nonatomic) NSString *identifier;         // what its data goes by: the bundle ID, or a bare binary's name
@@ -106,7 +106,7 @@ typedef NS_ENUM(NSInteger, SRRunState) {
 @property NSString *bundleID;                      // the app's (nil for a bare binary)
 @property NSString *copiedApp;                     // the bundle (appPath) of an app that runs as a copy (devicebuild.h, maccopy.h)
 @property BOOL mac;                                // a macOS app: it has no runtime, no device and no window of SkyRoom's
-@property NSString *macFolder;                     // what a macOS app has on disk for this run beside its data (maccopy.h)
+@property SRMacRun *macRun;                        // what a macOS app has on disk for this run beside its data (maccopy.h)
 @property NSArray<NSString *> *lacks;              // what its copy doesn't have
 @property NSString *problem;                       // why it is given up or refused
 @property NSString *runtimeRoot;                   // the iOS runtime it runs on

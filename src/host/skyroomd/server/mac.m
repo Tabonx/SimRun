@@ -79,22 +79,22 @@ BOOL SRHasTests(NSDictionary *run) {
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     NSString *problem = nil;
     NSArray<NSString *> *lacks = nil;
-    NSString *folder = SRMacCopy(r.copiedApp, r.launchID, &lacks, &problem);
+    SRMacRun *run = SRMacCopy(r.copiedApp, &lacks, &problem);
     dispatch_async(dispatch_get_main_queue(), ^{
       [self->_runs giveUp:r because:problem];
-      r.macFolder = folder;
+      r.macRun = run;
       r.lacks = lacks;
-      [self run:r inCopy:[folder stringByAppendingPathComponent:r.copiedApp.lastPathComponent]];
+      [self run:r inCopy:[run.folder stringByAppendingPathComponent:r.copiedApp.lastPathComponent]];
       done();
     });
   });
 }
 
 - (void)endMac:(SRRequest *)r {
-  NSString *folder = r.macFolder;
-  r.macFolder = nil;
+  SRMacRun *run = r.macRun;
+  r.macRun = nil;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-    SRDeleteMacRun(folder);
+    [run end];
   });
 }
 
@@ -106,12 +106,13 @@ BOOL SRHasTests(NSDictionary *run) {
   NSString *home = [SREnvironment createContainerForIdentifier:r.identifier profile:r.profile];
   NSMutableArray *env = [[SREnvironment environment:r.env withOverrides:@{
     @"HOME": home, @"CFFIXED_USER_HOME": home, @"TMPDIR": [home stringByAppendingString:@"/tmp/"],
-    @"SKYROOM_RUN": r.macFolder, @"SKYROOM_APP": r.copiedApp,
+    @"SKYROOM_RUN": r.macRun.folder, @"SKYROOM_APP": r.copiedApp,
     @"SKYROOM_MISFITS": [SREnvironment.misfitsDirectory stringByAppendingPathComponent:[self systemOf:r]],
   }] mutableCopy];
   NSArray *argv = [SRIsolation isolateMacApp:r.argv home:home env:env];
   int fds[3] = { r.fd0, r.fd1, r.fd2 };
   NSString *problem = nil;
+  r.session.keptOpen = r.macRun.lock;
   return [r.session spawnArgv:argv env:env cwd:@"/" bootstrap:MACH_PORT_NULL fds:fds from:nil error:&problem] ? nil : problem;
 }
 @end

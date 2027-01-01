@@ -14,13 +14,12 @@ import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "cli"))
-from skyroom import FAIL_TEST, SANDBOX, running, skyroom, skyroom_json  # noqa: E402
+from skyroom import FAIL_TEST, SANDBOX, new_folder, running, skyroom, skyroom_json  # noqa: E402
 
 
 def processes():
@@ -38,7 +37,7 @@ def until(condition, seconds=10):
 
 class Templates(unittest.TestCase):
     def setUp(self):
-        self.folder = pathlib.Path(tempfile.mkdtemp()).resolve()
+        self.folder = pathlib.Path(new_folder("launch")).resolve()
         self.addCleanup(shutil.rmtree, self.folder)
         self.app = self.folder / "Launched.app"
         shutil.copytree(FAIL_TEST, self.app)

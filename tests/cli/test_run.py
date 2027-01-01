@@ -7,7 +7,7 @@ import time
 import unittest
 from unittest import mock
 
-from skyroom import FAIL_TEST, SANDBOX, alive, block, hanging, launch, running, skyroom, skyroom_json
+from skyroom import FAIL_TEST, SANDBOX, alive, block, hanging, launch, new_folder, running, skyroom, skyroom_json
 
 
 class Launching(unittest.TestCase):
@@ -125,12 +125,10 @@ class Launching(unittest.TestCase):
 
     def test_a_copy_of_the_app_shares_its_data(self):
         launch(FAIL_TEST)
-        with tempfile.TemporaryDirectory() as folder:
-            copy = shutil.copytree(FAIL_TEST, os.path.join(folder, "Copy.app"))
-            status, reply = launch(copy)
-            self.addCleanup(skyroom, "quit", str(reply.get("pid")))
-            self.assertEqual(status, 7, reply)
-            self.assertIn(FAIL_TEST, reply["error"]["message"])
+        status, reply = launch(shutil.copytree(FAIL_TEST, os.path.join(new_folder("copy"), "Copy.app")))
+        self.addCleanup(skyroom, "quit", str(reply.get("pid")))
+        self.assertEqual(status, 7, reply)
+        self.assertIn(FAIL_TEST, reply["error"]["message"])
 
     def test_ends_with_the_process_it_runs_for(self):
         script = subprocess.Popen(["sleep", "600"])

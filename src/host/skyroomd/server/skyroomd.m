@@ -73,7 +73,7 @@ void SRLog(NSString *fmt, ...) {
     exit(1);
   }
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-    SRDeleteMacRunsLeftBehind();
+    [SRMacRun endThoseLeftBehind];
   });
   [self scheduleIdleCheck];
   [self quitUnusedApps];
@@ -113,7 +113,7 @@ void SRLog(NSString *fmt, ...) {
   }
   for (SRRequest *r in _runs.running) {
     kill(r.pid, SIGKILL);   // no time for the SIGTERM grace period
-    SRDeleteMacRun(r.macFolder);
+    [r.macRun end];
   }
   [_templates removeAll];
   [_helperTemplates removeAll];

@@ -222,13 +222,28 @@ esac
         self.addCleanup(shutil.rmtree, other)
         for name, script in scripts.items():
             write(f'{other}/tests/checks/{name}.sh', script)
-        setup = f"make = check.tempfile.mkdtemp; check.tempfile.mkdtemp = lambda **k: make(dir={other + '/build'!r})"
+        setup = f"check.FOLDERS = {other + '/build/run-'!r}"
         return other, subprocess.Popen(**self.command('-j', '1', *scripts, setup=setup, root=other), stdout=subprocess.DEVNULL)
 
     def wait_for(self, path, run):
         while not os.path.exists(path):
             self.assertIsNone(run.poll())
             time.sleep(0.05)
+
+    def test_a_folder_is_taken_again_unless_something_runs_in_it(self):
+        check.FOLDERS = os.path.join(os.environ['TMP'], 'run-')
+        (first, lock), (second, other) = check.take_folder(), check.take_folder()
+        self.assertEqual((first[-5:], second[-5:]), ('run-1', 'run-2'))
+        lock.close()   # as a run does that is killed
+        with check.socket.socket(check.socket.AF_UNIX) as server:
+            os.mkdir(first + '/shared')
+            server.bind(first + '/shared/s.sock')
+            server.listen()
+            third, _ = check.take_folder()
+            self.assertEqual(third[-5:], 'run-3')
+        again, lock = check.take_folder()
+        self.assertEqual((again, os.listdir(again)), (first, []))
+        other.close()
 
     def test_macos_apps_of_two_runs_wait_for_each_other(self):
         other, first = self.other_checkout(mac='# check: macos\necho $$ > $ROOT/pid.new; mv $ROOT/pid.new $ROOT/pid; exec sleep 60\n')
