@@ -39,22 +39,26 @@ static const char *SRFields(const char *t) {
   return strchr(t, '=') + 1;
 }
 
+// The fields of a struct that is an object for a script, in the order of its doubles; nil: it is an array.
+static NSArray<NSString *> *SRNames(const char *t) {
+  return SRIs(t, "CGPoint") ? @[ @"x", @"y" ] : SRIs(t, "CGSize") ? @[ @"width", @"height" ] : SRIs(t, "CGRect") ? @[ @"x", @"y", @"width", @"height" ] : nil;
+}
+
 // Puts a value of a script's into the doubles of a struct. Returns what is wrong with it, or nil.
 static NSString *SRPutDoubles(const char *t, JSValue *v, double *to) {
   if (*t == 'd') {
     *to = [v toDouble];
     return v.isNumber ? nil : [NSString stringWithFormat:@"%@ isn't a number", [v toString]];
   }
-  if (SRIs(t, "CGPoint")) {
-    *(CGPoint *)to = [v toPoint];
-    return nil;
+  NSArray<NSString *> *names = SRNames(t);
+  for (NSString *name in names) {
+    JSValue *field = v.isObject ? v[name] : nil;
+    if (!field.isNumber) {
+      return [NSString stringWithFormat:@"%.*s is { %@ }, all of them numbers", (int)strcspn(t + 1, "="), t + 1, [names componentsJoinedByString:@", "]];
+    }
+    *to++ = field.toDouble;
   }
-  if (SRIs(t, "CGSize")) {
-    *(CGSize *)to = [v toSize];
-    return nil;
-  }
-  if (SRIs(t, "CGRect")) {
-    *(CGRect *)to = [v toRect];
+  if (names) {
     return nil;
   }
   NSUInteger given = v.isArray ? [v[@"length"] toUInt32] : 0, fields = 0;
@@ -74,14 +78,13 @@ static JSValue *SRTakeDoubles(const char *t, double *from, JSContext *c) {
   if (*t == 'd') {
     return [V valueWithDouble:*from inContext:c];
   }
-  if (SRIs(t, "CGPoint")) {
-    return [V valueWithPoint:*(CGPoint *)from inContext:c];
-  }
-  if (SRIs(t, "CGSize")) {
-    return [V valueWithSize:*(CGSize *)from inContext:c];
-  }
-  if (SRIs(t, "CGRect")) {
-    return [V valueWithRect:*(CGRect *)from inContext:c];
+  NSArray<NSString *> *names = SRNames(t);
+  if (names) {
+    JSValue *object = [V valueWithNewObjectInContext:c];
+    for (NSString *name in names) {
+      object[name] = @(*from++);
+    }
+    return object;
   }
   JSValue *fields = [V valueWithNewArrayInContext:c];
   NSUInteger i = 0;
