@@ -15,11 +15,12 @@ tests/check.py -l                           # list them; the script takes the sa
 It exits 1 if a check fails, and prints why with the end of its output as soon as it does. Everything a check left is in
 `build/check-results/<name>/` (`<name>-<runtime>/` with several runtimes, `<name>.<round>/` with `REPEAT`): its output, the
 app's, a screenshot and a snapshot of the screen for a script that failed.
+What a failure left goes to `build/failed-checks/<check or part>/`, and the run names the folder. The next run keeps the last 20 there.
 
 A check that fails runs once more at once (`<name>.again/`). If it then passes, it is reported as `FLAKY`, "failed, then
 passed", and doesn't fail the run. It still has a cause: look for it with `REPEAT`. `build/flaky-checks.log` keeps a line for each
-time, with the date, the load and what the check said. From the sixth failure on nothing runs
-again, and all of them count as failed. The next run of a check that failed moves what it left to `<name>.failed/`.
+time, with the date, the load and what the check said. From the sixth failure on nothing runs again, and all of them count as
+failed.
 
 All runs on a Mac share its slots, one for each core and at most one for every 2 GB of memory, and a check takes one. So two
 suites at once take longer instead of failing. A check's time limit starts when it has its slot.

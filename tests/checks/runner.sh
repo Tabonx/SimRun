@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # check: covers=tests/check.py
 # tests/check.py itself, in a checkout with checks of its own and a skyroom that does nothing.
-import os, shutil, subprocess, sys, unittest, unittest.mock
+import os, re, shutil, subprocess, sys, unittest, unittest.mock
 
 sys.path.insert(0, os.path.join(os.environ['ROOT'], 'tests'))
 import check
@@ -95,6 +95,22 @@ class Runner(unittest.TestCase):
                 self.assertRegex(server.processes()[left.pid], r'ython -c print')
                 left.communicate(b'\n')
             self.assertEqual(server.processes(), {})
+
+    def test_later_runs_leave_what_a_failure_left(self):
+        for n in range(30):
+            write(f'build/failed-checks/flaky/20000101-0000{n}-flaky/output.log', 'old')
+        output = self.check('flaky')[1]
+        [left] = re.findall(r'(?m)^FLAKY  flaky: .*, see (build/failed-checks/flaky/.*)/$', output)
+        write('tests/checks/flaky.sh', 'echo another reason; exit 1\n')
+        self.assertIn('another reason', self.check('flaky')[1])
+        with open(os.path.join(ROOT, left, 'output.log')) as f:
+            self.assertIn("TimeoutExpired: Command 'it'", f.read())
+        self.assertEqual(len([d for d in os.listdir(os.path.join(ROOT, 'build/failed-checks/flaky')) if d.startswith('20000101')]), 19)
+
+    def test_a_run_leaves_every_folder_it_names(self):
+        named = re.findall(r'everything in (build/failed-checks/broken/.*)/', self.check('--repeat', '25', 'broken')[1])
+        self.assertEqual(len(named), 25)
+        self.assertEqual([d for d in named if not os.path.exists(os.path.join(ROOT, d, 'output.log'))], [])
 
     def flaky(self):
         with open(os.path.join(ROOT, 'build/flaky-checks.log')) as f:
