@@ -60,8 +60,8 @@ INTERFACE := $(SWIFT_DIR)/skyroom-interface
 $(INTERFACE): $(INTERFACE_OBJ) $(FILES_STAMP)
 	$(MAC_LINK) $(INTERFACE_OBJ) $(SKYROOMD_LINK) $(SWIFT_LINK) -o $@
 
-# A build is "SkyRoom Dev", an app of its own beside the SkyRoom a person has installed. `make RELEASE=1`, for tools/publish and the
-# release workflow, makes that one, as resources/Info.plist has it, from the same programs but for the interface's optimized Swift.
+# A build is "SkyRoom Dev", an app of its own beside the SkyRoom a person has installed. `make RELEASE=1`, for tools/publish,
+# makes that one, as resources/Info.plist has it, from the same programs but for the interface's optimized Swift.
 KIND     := $(BUILD)$(if $(RELEASE),/release)
 APP_INFO := $(KIND)/Info.plist
 $(APP_INFO): resources/Info.plist src/host/host.mk
