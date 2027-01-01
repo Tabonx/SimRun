@@ -20,6 +20,11 @@ extern int SLSNewWindowWithOpaqueShape(int cid, int type, void *shape, void *opa
 extern int SLSNewWindowWithOpaqueShapeAndContext(int cid, int type, void *shape, void *opaque, int options, uint64_t *tags, float x, float y, int tagSize,
                                                  uint32_t *window, void *context);
 
+@interface NSObject (SRWindowServer)
++ (id)spaceWithSpaceID:(uint64_t)space;
++ (NSArray *)windowsWithOptions:(unsigned)options onSpaces:(NSArray *)spaces forConnectionID:(int)cid;
+@end
+
 static uint64_t gSpace;   // on no display
 NSArray<NSNumber *> *SRMacWindowsInFront(CGRect *around) {
   uint64_t set = 0, clear = 0;
@@ -126,4 +131,11 @@ void SRMacHide(void) {
   [(NSMutableDictionary *)NSBundle.mainBundle.infoDictionary setValue:@"1" forKey:@"LSUIElement"];
   // nobody sees windows open and close, and each time the app would be idle later
   [NSUserDefaults.standardUserDefaults registerDefaults:@{ @"NSAutomaticWindowAnimationsEnabled": @NO }];
+  // AppKit looks for the app's windows in the spaces of the displays, as when it closes them all
+  Class windows = NSClassFromString(@"NSCGSWindow"), spaces = NSClassFromString(@"NSCGSSpace");
+  SEL find = sel_registerName("windowsWithOptions:onSpacesMatching:forConnectionID:");
+  NSArray *(*seen)(id, SEL, unsigned, unsigned, int) = (void *)SRMacMethod(object_getClass(windows), find);
+  SRMacReplace(object_getClass(windows), find, ^NSArray *(id c, unsigned options, unsigned matching, int cid) {
+    return cid && gSpace ? [windows windowsWithOptions:options onSpaces:@[ [spaces spaceWithSpaceID:gSpace] ] forConnectionID:cid] : seen(c, find, options, matching, cid);
+  });
 }
