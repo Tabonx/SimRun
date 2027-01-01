@@ -1,5 +1,6 @@
 // refs.m — the names under which a script finds an element again: "e12", for as long as the element lives.
 #include "script.h"
+#include <objc/runtime.h>
 
 static NSMapTable<id, NSString *> *gRefOf;        // element (weak) -> ref
 static NSMapTable<NSString *, id> *gElementOf;    // ref -> element (weak)
@@ -33,6 +34,45 @@ BOOL SRMoveRef(id from, id to) {
   [gRefOf setObject:ref forKey:to];
   [gElementOf setObject:to forKey:ref];
   return YES;
+}
+
+NSString *SRRefInRow(id e, NSString *row) {
+  static NSMutableDictionary<NSString *, NSString *> *rowOf;   // ref -> row
+  rowOf = rowOf ?: [NSMutableDictionary dictionary];
+  NSString *ref = SRRefFor(e), *before = rowOf[ref];
+  if (before && ![before isEqual:row ?: @""]) {
+    [gElementOf removeObjectForKey:ref];
+    [gRefOf removeObjectForKey:e];
+    ref = SRRefFor(e);
+  }
+  rowOf[ref] = row ?: @"";
+  return ref;
+}
+
+static char kRow;
+NSString *SRRowOf(id view) {
+  NSString *row = objc_getAssociatedObject(view, &kRow);
+  if (!row) {
+    row = NSUUID.UUID.UUIDString;
+    objc_setAssociatedObject(view, &kRow, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  }
+  return row;
+}
+
+void SRWatchReuse(NSString *list, NSArray<NSString *> *methods) {
+  for (NSString *name in methods) {
+    SEL sel = NSSelectorFromString(name);
+    Method m = class_getInstanceMethod(NSClassFromString(list), sel);
+    id (*answer)(id, SEL, void *, void *, void *) = (void *)method_getImplementation(m);   // more arguments than it has do no harm
+    method_setImplementation(m, imp_implementationWithBlock(^id(id self, void *a, void *b, void *c) {
+      id made = answer(self, sel, a, b, c);
+      id view = [made respondsToSelector:@selector(view)] ? [made valueForKey:@"view"] : made;
+      if (view) {
+        objc_setAssociatedObject(view, &kRow, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      }
+      return made;
+    }));
+  }
 }
 
 BOOL SRAdoptRef(NSString *ref, NSString *old) {

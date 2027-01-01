@@ -37,6 +37,8 @@ Each line reads `eN role "name" value="…" #id states`. An id with spaces is in
 - **States:** `selected`, `disabled`, `focused`, and `offscreen` (only with `all`).
 - **Refs:** a ref names the same element in later snapshots for as long as the element exists. When the element is
   gone, one that looks the same (role, name and id, or role and id) takes the ref over.
+  In a list of a macOS app it has to be in the same row: one that left the list and came back has new refs. With `id: \.offset` a row is its number, whatever it shows.
+  What is in the columns of an `NSBrowser` has other refs in each snapshot: find it with a locator.
 - **Parts:** the lines indented under an element are other things to tap within it, which the app merged into one
   element: a card and the button on it. `app.ref("e41").getByRole("button")` finds them. A part without a label is named after its accessibility action.
 - **Missing:** frames from another site in a web page, and rows of a long list that are far from the screen:

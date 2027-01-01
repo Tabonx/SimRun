@@ -26,7 +26,13 @@ const throwsMatching = async (f, re) => {
   expect(error).toMatch(re);
 };
 
-await settle();
+// ---- the first look is soon over, whatever has other refs at each look
+probe('tiles:', false);
+const start = Date.now();
+await app.snapshot();
+expect(Date.now() - start).toBeLessThan(6000);
+await open('putAway::', 'Tiles', 'close');
+
 const first = `
 window "MacTest" (key):
   text "Note: none, framework loaded"
@@ -313,6 +319,104 @@ await open('openWindow:', 'glass');
 await shows('a window with one text', `
 window "Glass" (key):
   text "Glass"`);
+
+// ---- a ref stays with its row, whatever the row says, also when the list is filtered or scrolled
+await open('openWindow:', 'rows');
+const refOf = async locator => (await locator.info()).ref, jar = n => app.getByRole('row', { name: `Jar ${n}` });
+const refsOf = async row => [await refOf(row), await refOf(row.getByRole('button', { name: 'Use' })), await refOf(row.getByRole('button', { name: 'Add' }))];
+const allOf = async locator => Promise.all((await locator.all()).map(refOf));
+const areGone = async refs => {
+  for (const ref of refs) {
+    await throwsMatching(() => app.ref(ref).tap({ timeout: 100 }), /no element/);
+  }
+};
+const filter = app.getByRole('textbox', { name: 'Filter' }), only = async n => {
+  await filter.fill(`${n}`);
+  await expect(app.getByRole('row')).toHaveCount(1);
+};
+const in10 = await refsOf(jar(10)), [jar12, use12, add12] = await refsOf(jar(12));
+await only(12);
+await areGone(in10);
+await app.ref(use12).tap();
+await expect(app.ref(jar12)).toHaveText('Jar 12: 1');
+await app.ref(add12).tap();
+await app.ref(add12).tap();
+await expect(app.ref(jar12)).toHaveText('Jar 12: 3');
+for (const n of [13, 15]) {   // alike, and without a text
+  await filter.fill('');
+  const one = await refsOf(app.getByRole('row').nth(n - 10)), other = await refsOf(app.getByRole('row').nth(n - 9));
+  await only(n + 1);
+  await areGone(one);
+  for (const ref of other) {
+    await app.ref(ref).tap();
+  }
+}
+await filter.fill('');
+const parts = app.getByRole('heading', { name: 'Part' }), part = await refOf(parts.first()), nextPart = await refOf(parts.last());
+await filter.fill('19');
+await expect(parts).toHaveCount(1);
+await areGone([part]);
+await app.ref(nextPart).tap();
+await filter.fill('');
+const far = [await refOf(app.getByRole('row', { name: 'Far' })), ...await allOf(app.getByRole('button', { name: 'Use' }))];
+await app.scrollTo(jar(59));   // another row like it comes
+await expect(app.getByRole('row', { name: 'Far' })).toHaveCount(1);
+await areGone(far);
+await open('putAway::', 'Rows', 'close');
+
+// AppKit's own: items that all have the same hash, and a table that only has numbers of rows and uses their views again
+await open('boxes:', ['Tin', 'Can']);
+const [tins, cans, cells] = [0, 1, 2].map(i => app.getByRole('list').nth(i).getByRole('row'));
+const inTable = await refOf(tins.first().getByRole('button')), can = await refOf(cans.last()), inOutline = await refOf(cans.last().getByRole('button'));
+const drawn = await allOf(cells);
+for (const ref of [inTable, inOutline]) {
+  await app.ref(ref).tap();
+  await app.ref(ref).tap();
+}
+expect(await Promise.all([tins, cans].map(rows => rows.allTextContents()))).toEqual([['Tin: 0', 'Can: 2'], ['Tin: 2', 'Can: 0']]);
+await expect(app.ref(can)).toHaveText('Can: 0');
+await open('boxes:', ['Jug', 'Can']);
+await areGone([can, inOutline, inTable, drawn[0]]);
+expect(await refOf(cells.last())).toBe(drawn[1]);
+await open('boxes:', Array.from({ length: 60 }, () => 'Box'));
+const boxes = await allOf(tins);
+await app.getByRole('list').first().scrollToEnd();
+await areGone(boxes);
+await open('putAway::', 'Boxes', 'close');
+
+// two lists with the same items
+await open('openWindow:', 'pair');
+const adds = app.getByRole('button', { name: 'Add' }), pair = [await allOf(app.getByRole('row')), await allOf(adds)];
+await app.getByRole('button', { name: 'Shorten' }).tap();
+await expect(adds).toHaveCount(5);
+await areGone(pair.map(refs => refs[0]));
+for (const ref of pair[1].slice(1)) {
+  await app.ref(ref).tap();
+}
+await expect(app.getByTestId('used')).toHaveText('left 2 left 3 right 1 right 2 right 3');
+await open('putAway::', 'Pair', 'close');
+
+// lists without rows: a collection view, which uses its items again, and a browser, whose elements are others at each look
+const tileRefs = async () => (await Promise.all(['Use', 'Plus', 'Listed'].map(name => allOf(app.getByRole('button', { name }))))).map(refs => refs.slice(0, 2));
+await open('tiles:', false);
+const tiles = await tileRefs();
+await app.ref(tiles[0][1]).tap();
+await app.ref(tiles[1][0]).tap();
+await app.ref(tiles[2][1]).tap();
+await open('openWindow:', 'input');
+const texts = await Promise.all((await app.getByRole('textbox').all()).map(one => one.info()));
+await app.getByRole('textbox').nth(texts.findIndex(({ value }) => value === 'File 1')).tap();   // is another one once its window is in front
+await app.getByRole('window', { name: 'Tiles' }).getByRole('list').first().scrollToEnd();
+await areGone(tiles.flat());
+await app.getByRole('button', { name: 'Use' }).last().tap();
+expect(objc.send('Probe', 'tilesUsed')).toBe(' 1 0 1 file 1 59');
+await open('putAway::', 'Input', 'close');
+await open('putAway::', 'Tiles', 'close');
+await open('tiles:', true);
+const aside = await tileRefs();
+await open('scrollTiles:', 5000);
+await areGone(aside.flat());
+await open('putAway::', 'Tiles', 'close');
 
 // ---- the ref of an element that is gone waits for its like in the same window
 await open('openWindow:', 'input');

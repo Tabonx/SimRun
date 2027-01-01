@@ -63,11 +63,16 @@ void SRScriptWhenAtRest(dispatch_block_t block);
 void SRScriptSettle(void);
 
 // refs.m: the ref of an element, which stays the same as long as the element lives; the element of a ref, nil if it is gone; `to`
-// taking over the ref that `from` has, unless it has one; and `ref`'s element going by `old` from now on, if old's element is gone.
+// taking over the ref that `from` has, unless it has one; the ref of an element in a row of a list, another one once it is in another row,
+// as lists use their elements again; and `ref`'s element going by `old` from now on, if old's element is gone.
 NSString *SRRefFor(id element);
 id SRElementFor(NSString *ref);
 BOOL SRMoveRef(id from, id to);
+NSString *SRRefInRow(id element, NSString *row);
 BOOL SRAdoptRef(NSString *ref, NSString *old);
+// What a list shows in one of its views, until it asks for that view to show another row in it. SRWatchReuse: by these methods of its class.
+NSString *SRRowOf(id view);
+void SRWatchReuse(NSString *list, NSArray<NSString *> *methods);
 
 // inspect.m: a message about the layer tree (protocol.h SR_MSG_INSPECT_*), or NO; and a change to one of its layers, on the main thread:
 // why it can't be made, or nil.

@@ -15,14 +15,15 @@
 //
 // In a macOS app the outermost containers are its windows, and what is in a row of a list or a table is below it.
 
-// What a ref was last seen as: ref -> { role, name, id, window }.
+// What a ref was last seen as: ref -> { role, name, id, row, window }.
 const seen = new Map();
-const signature = e => `${e.role}\0${e.name}\0${e.id}`;
+const looks = e => `${e.role}\0${e.name}\0${e.id}`;
+const signature = e => `${looks(e)}\0${e.row ?? ''}`;   // a row, and what is in it, is like no other
 const windowOf = e => e.groups?.[0]?.window;
-const kin = e => e.id && `${e.role}\0${e.id}`;   // looks different but has the same identifier: "Mark as (not) done"
+const kin = e => e.id && `${e.role}\0${e.id}\0${e.row ?? ''}`;   // looks different but has the same identifier: "Mark as (not) done"
 internal.signatureOf = ref => seen.has(ref) ? signature(seen.get(ref)) : undefined;
 internal.roleOf = ref => seen.get(ref)?.role;
-internal.signature = signature;
+Object.assign(internal, { looks, signature, windowOf });
 
 // Before the first look at the elements: turn on UIKit's accessibility support (axload.m). SwiftUI finishes its elements
 // in a turn of the run loop after it is first asked for them, so the first look is over once two looks in a row, a frame
@@ -38,7 +39,7 @@ const turnOn = async () => {
   const start = native.clock.uptime(), pause = quiet ? 100 : 20;
   let last, since = start, busy = false;
   while (native.clock.uptime() - start < 8000) {
-    const elements = native.ax.collect(), now = JSON.stringify([native.ax.bundleCount(), elements.map(signature)]);
+    const elements = native.ax.collect(), now = JSON.stringify([native.ax.bundleCount(), elements.map(looks)]);
     if (now !== last || busy) {
       last = now;
       since = native.clock.uptime();
@@ -94,7 +95,7 @@ internal.collect = async ({ menuBar = false, behind = false } = {}) => {
     takeOverRefs(fresh);
   }
   for (const e of all) {
-    seen.set(e.ref, { role: e.role, name: e.name, id: e.id, window: windowOf(e) });
+    seen.set(e.ref, { role: e.role, name: e.name, id: e.id, row: e.row, window: windowOf(e) });
   }
   return elements;
 };
@@ -113,9 +114,9 @@ internal.nodes = elements => {
   };
   for (const e of elements) {
     const around = [];
-    for (const { ref, kind, name, frame, visibleFrame } of e.groups) {
+    for (const { ref, kind, name, row, frame, visibleFrame } of e.groups) {
       if (!containers.has(ref)) {
-        containers.set(ref, { ref, role: kind, name, value: '', id: '', traits: [], selected: false, disabled: false, focused: false, frame, visibleFrame,
+        containers.set(ref, { ref, role: kind, name, value: '', id: '', row, traits: [], selected: false, disabled: false, focused: false, frame, visibleFrame,
                               visible: kind === 'menu' || (visibleFrame.width >= 1 && visibleFrame.height >= 1), groups: e.groups.slice(0, around.length), container: true });
         add(containers.get(ref), around);
       }
@@ -132,8 +133,8 @@ internal.nodes = elements => {
     add(e, [...around, ...above]);
     above.push(e);
   }
-  for (const { ref, role, name, id, groups } of containers.values()) {
-    seen.set(ref, { role, name, id, window: groups[0]?.window });
+  for (const { ref, role, name, id, row, groups } of containers.values()) {
+    seen.set(ref, { role, name, id, row, window: groups[0]?.window });
   }
   return nodes;
 };

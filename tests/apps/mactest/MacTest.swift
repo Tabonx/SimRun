@@ -494,6 +494,8 @@ struct MacTest: App {
     Window("Input", id: "input") { InputView() }
     Window("Covered", id: "covered") { CoveredView() }
     Window("Lists", id: "lists") { ListsView() }
+    Window("Rows", id: "rows") { RowsView() }.windowResizability(.contentSize)
+    Window("Pair", id: "pair") { PairView() }.windowResizability(.contentSize)
     Window("Controls", id: "controls") { ControlsView() }.windowResizability(.contentSize)
     Window("Glass", id: "glass") { GlassView() }.windowResizability(.contentSize)
     Window("Colors", id: "colors") { ColorsView() }.windowResizability(.contentSize)

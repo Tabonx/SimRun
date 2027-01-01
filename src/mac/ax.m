@@ -2,8 +2,9 @@
 //
 // They are asked for in the app, by the method through which AppKit answers other apps.
 //
-// Each element becomes a record like that of an iOS app (src/sim/shims/app/script/ax.m), with two more fields: `depth`, how far it is
-// indented below the elements before it, and `shortcut`, of a menu item. Its groups begin with the window that it is in.
+// Each element becomes a record like that of an iOS app (src/sim/shims/app/script/ax.m), with more fields: `depth`, how far it is
+// indented below the elements before it, `row`, the ref of the row that it is or is in, and `shortcut`, of a menu item. Its groups begin
+// with the window that it is in.
 #import "mac.h"
 #include "script/script.h"
 
@@ -72,13 +73,18 @@ CGRect SRMacFrame(id e) {
 
 // AppKit makes some elements anew each time it is asked, a row of a table for one, and lets go of them at once. They are kept until the next
 // look at their window, in which one that looks the same goes on with the ref.
-static NSMapTable<NSWindow *, NSArray<NSArray *> *> *gMade;   // [looks, element]
+// In a list it has to be in the same row too, and one whose row isn't known is like no other.
+static NSMapTable<NSWindow *, NSArray<NSArray *> *> *gMade;   // [looks, element], and for a row [what tells it from others, element]
 static NSMutableArray<NSArray *> *gFound;                     // in the window that is looked at: [looks, element, record]
 static NSMutableArray<NSArray *> *gContainers;                // the same of what they are in
-static void Found(NSMutableDictionary *record, id e, NSMutableArray *found) {
+static id gRow;                                               // the record of the row that is looked at, a list whose row isn't known, or nil
+static void Found(NSMutableDictionary *record, id e, id item, NSMutableArray *found) {
   BOOL lasts = [e isKindOfClass:NSView.class] || [e isKindOfClass:NSCell.class] || [e isKindOfClass:NSWindow.class] ||
                [NSBundle bundleForClass:[e class]] != [NSBundle bundleForClass:NSView.class];
-  [found addObject:@[ lasts ? @"" : [@[ record[@"role"] ?: record[@"kind"], record[@"name"], record[@"id"] ?: @"" ] componentsJoinedByString:@"\n"], e, record ]];
+  BOOL usedAgain = [gRow isKindOfClass:NSTableView.class] || [gRow isKindOfClass:NSCollectionView.class];
+  record[@"row"] = !gRow || [gRow isKindOfClass:NSDictionary.class] ? gRow : lasts && !usedAgain ? record : @{ @"ref": NSUUID.UUID.UUIDString };
+  id looks = item ?: lasts ? @"" : [@[ record[@"role"] ?: record[@"kind"], record[@"name"], record[@"id"] ?: @"" ] componentsJoinedByString:@"\n"];
+  [found addObject:@[ looks, e, record ]];
 }
 static void GiveRefs(NSWindow *window) {
   [gFound addObjectsFromArray:gContainers];   // last, as a snapshot shows no refs of them
@@ -86,7 +92,7 @@ static void GiveRefs(NSWindow *window) {
   for (NSArray *found in gFound) {
     [now addObject:found[1]];
   }
-  NSMutableDictionary<NSString *, NSMutableArray *> *gone = [NSMutableDictionary dictionary];
+  NSMutableDictionary<id, NSMutableArray *> *gone = [NSMutableDictionary dictionary];
   for (NSArray *made in [gMade objectForKey:window]) {
     if (![now containsObject:made[1]]) {
       gone[made[0]] = gone[made[0]] ?: [NSMutableArray array];
@@ -100,9 +106,16 @@ static void GiveRefs(NSWindow *window) {
       [before removeObjectAtIndex:0];
     }
     found[2][@"ref"] = SRRefFor(found[1]);
-    if ([found[0] length]) {
+    if (![found[0] isEqual:@""]) {
       [made addObject:@[ found[0], found[1] ]];
     }
+  }
+  for (NSArray *found in gFound) {
+    NSMutableDictionary *record = found[2], *row = record[@"row"];
+    if (row != record) {
+      record[@"ref"] = SRRefInRow(found[1], row[@"ref"]);
+    }
+    record[@"row"] = row[@"ref"];
   }
   [gMade setObject:made forKey:window];
 }
@@ -112,7 +125,7 @@ static NSMutableDictionary *Group(id e, NSString *kind, NSString *name, CGRect c
   CGRect frame = SRMacFrame(e), seen = CGRectIntersection(frame, clip);
   NSMutableDictionary *group = [@{ @"kind": kind, @"name": name, @"frame": SRMacBox(CGRectIsNull(frame) ? CGRectZero : frame),
                                    @"visibleFrame": SRMacBox(CGRectIsNull(seen) ? CGRectZero : seen) } mutableCopy];
-  Found(group, e, gContainers);
+  Found(group, e, nil, gContainers);
   return group;
 }
 
@@ -281,9 +294,14 @@ static void CollectAll(NSArray *elements, NSArray *groups, CGRect clip, NSUInteg
 }
 
 // A row is one element, named after its texts. What else is in it, and a text with an identifier of its own, is below it.
-static void CollectRow(id row, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out) {
+static void CollectRow(id row, id item, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out) {
   NSMutableArray *inside = [NSMutableArray array], *texts = [NSMutableArray array], *names = [NSMutableArray array];
+  NSMutableDictionary *record = Record(row, groups, clip, depth);
+  id outer = gRow;
+  gRow = item ? record : gRow ?: row;
+  Found(record, row, item, gFound);
   CollectAll(List(row, NSAccessibilityChildrenAttribute), groups, clip, depth + 1, inside);
+  gRow = outer;
   for (NSDictionary *r in inside) {
     if ([r[@"role"] isEqual:@"text"] || [r[@"role"] isEqual:@"heading"]) {
       [texts addObject:r];
@@ -295,7 +313,6 @@ static void CollectRow(id row, NSArray *groups, CGRect clip, NSUInteger depth, N
     return;
   }
   NSSet *identifiers = [NSSet setWithArray:[texts valueForKey:@"id"]];
-  NSMutableDictionary *record = Record(row, groups, clip, depth);
   if (identifiers.count == 1 && ![record[@"id"] length]) {
     record[@"id"] = identifiers.anyObject;
   }
@@ -316,9 +333,29 @@ static void CollectRow(id row, NSArray *groups, CGRect clip, NSUInteger depth, N
       r[@"id"] = @"";   // the same in each row
     }
   }
-  Found(record, row, gFound);
   [out addObject:record];
   [out addObjectsFromArray:inside];
+}
+
+// What tells a row from the others: its item, or in a table, which has none, its number and the view that shows it, as views are used again.
+// An old table has no views either, but cells that draw the texts.
+static id ItemOf(NSTableView *table, NSInteger row) {
+  if ([table isKindOfClass:NSOutlineView.class]) {
+    return [(NSOutlineView *)table itemAtRow:row];
+  }
+  if (![table isKindOfClass:NSTableView.class]) {
+    return nil;
+  }
+  NSView *view = [table rowViewAtRow:row makeIfNecessary:NO];
+  NSMutableArray *item = [NSMutableArray arrayWithObject:@(row)];
+  for (NSInteger column = 0; !view && column < table.numberOfColumns; column++) {
+    NSCell *cell = [table preparedCellAtColumn:column row:row];
+    if (!cell) {
+      return nil;
+    }
+    [item addObject:cell.stringValue];
+  }
+  return view ? @[ @(row), view ] : item;
 }
 
 static void CollectTable(id table, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out) {
@@ -330,17 +367,42 @@ static void CollectTable(id table, NSArray *groups, CGRect clip, NSUInteger dept
     group[@"note"] = [NSString stringWithFormat:@"%lu of %lu rows", rows.count, count];
   }
   groups = [groups arrayByAddingObject:group];
-  id header = Get(table, NSAccessibilityHeaderAttribute);
+  id header = Get(table, NSAccessibilityHeaderAttribute), outer = gRow;
   if (header) {
+    gRow = group;
     Collect(header, groups, clip, depth, out);
   }
+  gRow = table;
   for (id row in rows) {
     BOOL outline = [Text(row, NSAccessibilitySubroleAttribute) isEqual:NSAccessibilityOutlineRowSubrole];
-    CollectRow(row, groups, clip, depth + (outline ? [Get(row, NSAccessibilityDisclosureLevelAttribute) unsignedIntegerValue] : 0), out);
+    id item = ItemOf(table, [Get(row, NSAccessibilityIndexAttribute) integerValue]);
+    CollectRow(row, item ? @[ table, item ] : nil, groups, clip, depth + (outline ? [Get(row, NSAccessibilityDisclosureLevelAttribute) unsignedIntegerValue] : 0), out);
   }
+  gRow = outer;
 }
 
+// The item of the collection view that e is in, or the list itself if it is in none, such as in a header.
+static id ItemAround(id e, NSCollectionView *list) {
+  while (e && ![e isKindOfClass:NSView.class]) {
+    e = [e isKindOfClass:NSCell.class] ? [e controlView] : [e isKindOfClass:NSCollectionViewItem.class] ? [e view] : [e accessibilityParent];
+  }
+  for (NSCollectionViewItem *item in list.visibleItems) {
+    if ([e isDescendantOf:item.view]) {
+      return @{ @"ref": SRRowOf(item.view) };
+    }
+  }
+  return list;
+}
+
+static void CollectIn(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out);
 static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out) {
+  id outer = gRow;
+  gRow = [gRow isKindOfClass:NSCollectionView.class] ? ItemAround(e, gRow) : gRow;
+  CollectIn(e, groups, clip, depth, out);
+  gRow = outer;
+}
+
+static void CollectIn(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMutableArray *out) {
   static NSSet *leftOut, *leaves;
   static dispatch_once_t once;
   dispatch_once(&once, ^{   // windows are looked at one by one
@@ -354,7 +416,7 @@ static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMuta
     return;
   }
   if ([role isEqual:NSAccessibilityRowRole]) {
-    CollectRow(e, groups, clip, depth, out);
+    CollectRow(e, nil, groups, clip, depth, out);
     return;
   }
   if ([role isEqual:NSAccessibilityOutlineRole] || [role isEqual:NSAccessibilityTableRole]) {
@@ -366,7 +428,7 @@ static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMuta
     NSMutableDictionary *record = Record(e, groups, clip, depth);
     record[@"name"] = First(@[ record[@"name"], [e valueForKey:@"title"] ?: @"" ]);
     record[@"value"] = @"a web page, which isn't read in macOS apps so far";
-    Found(record, e, gFound);
+    Found(record, e, nil, gFound);
     [out addObject:record];
     return;
   }
@@ -379,7 +441,7 @@ static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMuta
     BOOL says = [record[@"name"] length] || [record[@"value"] length] || [record[@"id"] length];
     BOOL shown = says || (known && ![@[ @"text", @"heading", @"image" ] containsObject:record[@"role"]]);
     if (shown && !IsLabel(e)) {
-      Found(record, e, gFound);
+      Found(record, e, nil, gFound);
       [out addObject:record];
     }
     CollectAll(children, groups, clip, depth + 1, out);
@@ -390,7 +452,11 @@ static void Collect(id e, NSArray *groups, CGRect clip, NSUInteger depth, NSMuta
   }
   NSString *name = First(@[ Text(e, NSAccessibilityDescriptionAttribute), Text(e, NSAccessibilityTitleAttribute), TitleOf(e) ]);
   NSString *kind = [role isEqual:NSAccessibilityToolbarRole] ? @"toolbar" : [role isEqual:NSAccessibilityListRole] ? @"list" : name.length ? @"group" : nil;
-  CollectAll(children, kind ? [groups arrayByAddingObject:Group(e, kind, name, clip)] : groups, clip, depth, out);
+  groups = kind ? [groups arrayByAddingObject:Group(e, kind, name, clip)] : groups;
+  if ([kind isEqual:@"list"] && (!gRow || [e isKindOfClass:NSCollectionView.class])) {
+    gRow = e;
+  }
+  CollectAll(children, groups, clip, depth, out);
 }
 
 // ---------------------------------------------------------------- windows
@@ -453,7 +519,7 @@ static NSString *NameOf(NSWindow *window) {
 static NSDictionary *WindowItself(NSWindow *window, NSArray *groups) {
   NSMutableDictionary *record = Record(window, [groups subarrayWithRange:NSMakeRange(0, groups.count - 1)], CGRectInfinite, 0);
   [record addEntriesFromDictionary:@{ @"role": KindOf(window), @"name": NameOf(window), @"value": @"", @"id": @"" }];
-  Found(record, window, gFound);
+  Found(record, window, nil, gFound);
   return record;
 }
 
@@ -708,6 +774,7 @@ static NSString *FontOf(id e, NSString *name) {
 }
 
 void SRMacInstallAX(JSValue *ax) {
+  SRWatchReuse(@"NSCollectionView", @[ @"makeItemWithIdentifier:forIndexPath:" ]);
   ax[@"roles"] = @[ @"button", @"link", @"image", @"heading", @"text", @"textbox", @"searchbox", @"checkbox", @"switch", @"radio", @"tab", @"combobox", @"slider", @"spinbutton",
                     @"progressbar", @"disclosure", @"row", @"columnheader", @"menuitem", @"tooltip", @"element" ];
   ax[@"containers"] = @[ @"window", @"sheet", @"dialog", @"popover", @"toolbar", @"list", @"table", @"menu", @"menubar", @"group" ];
