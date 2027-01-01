@@ -55,6 +55,10 @@ class Widgets(AppTest):
             timeline, = self.draw("--kind", "now")["widgets"][0]["timelines"]
             self.assertRegex(timeline["entries"][0]["date"], "^2031-05-06T07:", clock)
 
+    def test_health(self):
+        self.draw("--kind", "now")
+        self.wait_until(lambda: "health in a widget: false" in self.log() and "SkyRoom has no Health" in self.log())
+
     def test_mistakes(self):
         for options, message in ((("--kind", "none"), "no widget none"), (("--family", "huge"), "no family huge"),
                                  (("--kind", "colors", "--family", "large"), "No widget comes in the family large")):

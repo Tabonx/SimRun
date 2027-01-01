@@ -3,6 +3,8 @@
 // app, and for some the WebKit extensions the app spawns with this library (webkit/). Each module's *_DISABLE variable
 // turns it off (docs/reference.md).
 #import "app.h"
+#include <objc/runtime.h>
+#include <stdatomic.h>
 #include "log/log.h"
 #include "reload/reload.h"
 
@@ -20,6 +22,7 @@ static const SRModule kModules[SRModuleCount] = {
   [SRModuleContainer]  = { APP | EXTENSION | APPEX, NULL, SRContainerStart },
   [SRModuleRender]     = { APP, NULL, SRRenderStart },
   [SRModuleSystem]     = { APP, NULL, SRSystemStart },
+  [SRModuleHealth]     = { APP | EXTENSION | APPEX, NULL, SRHealthStart },
   [SRModuleScenes]     = { APP | SHELL | SYSTEM, NULL, SRScenesStart },
   [SRModuleStatusBar]  = { APP, "STATUSBAR_DISABLE", SRStatusBarStart },
   [SRModuleKeyboard]   = { APP, "KEYBOARD_DISABLE", SRKeyboardStart },
@@ -49,6 +52,25 @@ BOOL SRModuleOn(SRModuleID module) {
     }
   });
   return module < SRModuleCount && on[module];
+}
+
+extern void _objc_addWillInitializeClassFunc(void (*func)(void *context, Class class), void *context);
+typedef struct {
+  const char *name;
+  void (^hook)(Class);
+  atomic_flag done;
+} SRUse;
+static void Used(void *context, Class class) {
+  SRUse *use = context;
+  if (!strcmp(class_getName(class), use->name) && !atomic_flag_test_and_set(&use->done)) {
+    use->hook(class);
+  }
+}
+void SRWhenUsed(const char *name, void (^hook)(Class)) {
+  SRUse *use = calloc(1, sizeof *use);
+  use->name = name;
+  use->hook = [hook copy];
+  _objc_addWillInitializeClassFunc(Used, use);
 }
 
 __attribute__((constructor)) static void SRAppStart(void) {

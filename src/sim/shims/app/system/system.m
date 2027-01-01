@@ -11,6 +11,7 @@
 //   tasks.m       background tasks, run on demand
 //   conditions.m  what SkyRoom shows of the app's settings, permissions and state
 //   icloud.m      the key-value store, and the account it is in
+//   health.m      HealthKit without Health
 //   viewservices.m  Safari's screens (SFSafariViewController, ASWebAuthenticationSession), run in the app
 //   sharesheet.m  UIActivityViewController, drawn in the app, and Save to Files
 //   services.m    the daemons' XPC services the others stand in for
