@@ -27,6 +27,7 @@ skyroom reload MyApp -p my-task                                           # afte
   All but `close` and `resize`, like an action on an element in it, bring the window to the front, which closes a popover of another one. A size the app doesn't allow is an error with the one it took.
 - Coordinates, also of `clip`, begin at the upper left corner of the rectangle around all windows. `app.screen()` is its size.
 - More roles: `checkbox`, `radio`, `combobox`, `spinbutton`, `progressbar`, `disclosure`, `row`, `columnheader`, `menuitem`, `tooltip`.
+- `help="New file"` is the text of an element's tooltip, also in `info()`. The snapshot leaves out one that is the name.
 - A `row` is named after its texts, and its other controls are inside it: `app.getByRole("row", { name: "Letter" }).getByRole("checkbox")`. Only visible rows are listed: `table (20 of 500 rows):`.
 - `eval --video` and `--sheet` film what a screenshot shows: all windows, menus, popovers and tooltips, and the script's pointer. Windows open and close at once,
   without macOS's animation.

@@ -45,9 +45,9 @@ const library = `
 window "Inbox" (key, 760x472 at X,Y):
   toolbar:
     button "Hide Sidebar"
-    button "Add"
+    button "Add" help="New file"
     button "Remove" disabled
-    group "Layout":
+    group "Layout" help="How it looks":
       radio "List" selected
       radio "Grid"
     button "More" #ellipsis
@@ -55,7 +55,7 @@ window "Inbox" (key, 760x472 at X,Y):
   list "Sidebar":
     heading "Mail"
       row "Inbox, 3" selected
-      row "Sent"
+      row "Sent" help="What you wrote"
     heading "Folders"
       row "Work"
         disclosure "Work" value="collapsed"
@@ -148,6 +148,9 @@ await shows('the controls', controls(''));
 await expect(app.getByTestId('name')).toHaveValue('Ada');
 await expect(app.getByRole('checkbox', { name: 'Gift' })).toBeChecked();
 await expect(app.getByRole('button', { name: 'Buy' })).toBeDisabled();
+const helpOf = async (role, name) => (await app.getByRole(role, { name }).info()).help;
+expect(await helpOf('button', 'Sheet')).toBe('Sheet');   // its name, which the snapshot doesn't repeat
+expect(await helpOf('button', 'Buy')).toBe('');
 await expect(app.getByText('Ships on Monday')).toBeVisible();
 await throwsMatching(() => app.getByRole('button', { name: 'Buzz' }).tap({ timeout: 100 }), /Similar: e\d+ button "Buy"/);
 await throwsMatching(() => app.getByRole('listbox').count(), /no role 'listbox'.*combobox/);
@@ -257,8 +260,8 @@ window "AppKit" (key):
   combobox value="One"
   radio "Day"
   radio "Week" selected
-  slider value="0.3"
-  checkbox "Loud" value="mixed"
+  slider "Warmth" value="0.3"
+  checkbox "Loud" value="mixed" help="Hard to miss"
   radio "Left" selected
   button "Go" disabled
   button "Dot"
@@ -273,6 +276,8 @@ window "AppKit" (key):
       row "Pear"
     row "Bread"
       disclosure "Bread" value="collapsed"`);
+expect(await helpOf('checkbox', 'Loud')).toBe('Hard to miss');
+expect(await helpOf('slider', 'Warmth')).toBe('Warmth');   // it has no other name
 const places = async () => {
   const dots = await Promise.all((await app.getByRole('button', { name: 'Dot' }).all()).map(dot => dot.info()));
   return JSON.stringify(dots.map(({ ref, frame }) => [ref, frame.x]).sort());

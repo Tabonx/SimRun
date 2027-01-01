@@ -3,7 +3,7 @@
 // They are asked for in the app, by the method through which AppKit answers other apps.
 //
 // Each element becomes a record like that of an iOS app (src/sim/shims/app/script/ax.m), with more fields: `depth`, how far it is
-// indented below the elements before it, `row`, the ref of the row that it is or is in, and `shortcut`, of a menu item. Its groups begin
+// indented below the elements before it, `row`, the ref of the row that it is or is in, `help`, and `shortcut`, of a menu item. Its groups begin
 // with the window that it is in.
 #import "mac.h"
 #include "script/script.h"
@@ -124,7 +124,7 @@ static void GiveRefs(NSWindow *window) {
 // What a snapshot shows as the header of the elements in it.
 static NSMutableDictionary *Group(id e, NSString *kind, NSString *name, CGRect clip) {
   CGRect frame = SRMacFrame(e), seen = CGRectIntersection(frame, clip);
-  NSMutableDictionary *group = [@{ @"kind": kind, @"name": name, @"frame": SRMacBox(CGRectIsNull(frame) ? CGRectZero : frame),
+  NSMutableDictionary *group = [@{ @"kind": kind, @"name": name, @"help": Text(e, NSAccessibilityHelpAttribute), @"frame": SRMacBox(CGRectIsNull(frame) ? CGRectZero : frame),
                                    @"visibleFrame": SRMacBox(CGRectIsNull(seen) ? CGRectZero : seen) } mutableCopy];
   Found(group, e, nil, gContainers);
   return group;
@@ -263,7 +263,8 @@ static NSMutableDictionary *Record(id e, NSArray *groups, CGRect clip, NSUIntege
   } else {
     value = First(@[ Text(e, NSAccessibilityValueDescriptionAttribute), value ]);
   }
-  name = First(@[ name, Text(e, NSAccessibilityHelpAttribute) ]);
+  NSString *help = Text(e, NSAccessibilityHelpAttribute);
+  name = First(@[ name, help ]);
   if ([e isKindOfClass:NSClassFromString(@"NSToolbarItemViewer")]) {   // accessibility doesn't tell which tab of the settings is open
     NSToolbar *bar = [(NSView *)e window].toolbar;
     NSString *item = [[e valueForKey:@"item"] itemIdentifier];
@@ -279,7 +280,7 @@ static NSMutableDictionary *Record(id e, NSArray *groups, CGRect clip, NSUIntege
   }
   CGRect frame = SRMacFrame(e), seen = CGRectIntersection(frame, clip);
   BOOL visible = !CGRectIsNull(seen) && seen.size.width >= 1 && seen.size.height >= 1;
-  return [@{ @"role": role, @"name": name, @"value": value, @"id": identifier,
+  return [@{ @"role": role, @"name": name, @"value": value, @"id": identifier, @"help": help,
              @"traits": subrole.length ? @[ axRole, subrole ] : @[ axRole ], @"selected": @(selected), @"disabled": @(disabled), @"focused": @((BOOL)(e == gFocused)),
              @"frame": SRMacBox(CGRectIsNull(frame) ? CGRectZero : frame), @"visible": @(visible), @"visibleFrame": SRMacBox(visible ? seen : CGRectZero),
              @"tapPoint": visible ? @{ @"x": @(CGRectGetMidX(seen)), @"y": @(CGRectGetMidY(seen)) } : NSNull.null, @"groups": groups, @"depth": @(depth) } mutableCopy];
@@ -323,6 +324,7 @@ static void CollectRow(id row, id item, NSArray *groups, CGRect clip, NSUInteger
       if ([r[@"value"] length]) {
         [names addObject:r[@"value"]];
       }
+      record[@"help"] = First(@[ record[@"help"], [r[@"help"] isEqual:r[@"name"]] ? @"" : r[@"help"] ]);
       [inside removeObjectIdenticalTo:r];
     }
   }

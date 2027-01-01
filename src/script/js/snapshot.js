@@ -115,9 +115,9 @@ internal.nodes = elements => {
   };
   for (const e of elements) {
     const around = [];
-    for (const { ref, kind, name, row, frame, visibleFrame } of e.groups) {
+    for (const { ref, kind, name, help, row, frame, visibleFrame } of e.groups) {
       if (!containers.has(ref)) {
-        containers.set(ref, { ref, role: kind, name, value: '', id: '', row, traits: [], selected: false, disabled: false, focused: false, frame, visibleFrame,
+        containers.set(ref, { ref, role: kind, name, help, value: '', id: '', row, traits: [], selected: false, disabled: false, focused: false, frame, visibleFrame,
                               visible: kind === 'menu' || (visibleFrame.width >= 1 && visibleFrame.height >= 1), groups: e.groups.slice(0, around.length), container: true });
         add(containers.get(ref), around);
       }
@@ -144,7 +144,9 @@ internal.textOf = e => e.container ? internal.inside(e).filter(e => !e.container
 const truncate = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 const quote = (s, most = 160) => JSON.stringify(truncate(s.replace(/\s+/g, ' ').trim(), most));
 
-// One element as a snapshot line (without indentation): ref role "name" value shortcut #id states.
+const helpOf = ({ help, name }, most) => help && help !== name ? ` help=${quote(help, most)}` : '';
+
+// One element as a snapshot line (without indentation): ref role "name" value help shortcut #id states.
 internal.describe = (e, most) => {
   let s = `${e.ref} ${e.role}`;
   if (e.name) {
@@ -153,6 +155,7 @@ internal.describe = (e, most) => {
   if (e.value) {
     s += ` value=${quote(e.value, most)}`;
   }
+  s += helpOf(e, most);
   if (e.shortcut) {
     s += ` shortcut=${e.shortcut}`;
   }
@@ -170,7 +173,7 @@ internal.describe = (e, most) => {
   return s;
 };
 
-const groupLine = g => `${g.kind}${g.name ? ` ${quote(g.name)}` : ''}${g.note ? ` (${g.note})` : ''}:`;
+const groupLine = g => `${g.kind}${g.name ? ` ${quote(g.name)}` : ''}${helpOf(g)}${g.note ? ` (${g.note})` : ''}:`;
 
 // Elements as lines, below the headers of the groups they are in. line(e) is an element's text, or null to leave it out.
 const layOut = (elements, line) => {
