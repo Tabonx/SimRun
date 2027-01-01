@@ -156,6 +156,7 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
 - (void)forget {
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"state.plist"] error:nil];
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"messages.plist"] error:nil];
+  [NSFileManager.defaultManager removeItemAtPath:[self file:@"changed"] error:nil];
   _state = nil;
   _messages = nil;
 }
@@ -294,7 +295,7 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
 
 - (NSString *)outdated {
   if (!_messages) {
-    return @"it hasn't been built with skyroom yet";
+    return [NSString stringWithContentsOfFile:[self file:@"changed"] encoding:NSUTF8StringEncoding error:nil] ?: @"it hasn't been built with skyroom yet";
   }
   if ([_state[@"unrepeatable"] length]) {
     return _state[@"unrepeatable"];
@@ -401,6 +402,7 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
     NSDate *changed = Changed(path);   // nil for a test plan that a scheme names in vain
     if (!itself && changed && [changed compare:started] != NSOrderedAscending) {
       [self forget];
+      [[path.lastPathComponent stringByAppendingString:@" changed during the last build"] writeToFile:[self file:@"changed"] atomically:NO encoding:NSUTF8StringEncoding error:nil];
       return;
     }
   }

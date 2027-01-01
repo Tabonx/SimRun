@@ -530,16 +530,28 @@ let package = Package(name: "Flat", platforms: [.macOS(.v15)], targets: [
     empty = app.project / "Empty"
     (empty / "Empty.xcodeproj").mkdir(parents=True)
     settings = {"isa": "XCBuildConfiguration", "name": "Debug", "buildSettings": {}}
-    (empty / "Empty.xcodeproj/project.pbxproj").write_bytes(plistlib.dumps({"archiveVersion": "1", "objectVersion": "56", "rootObject": "P", "objects": {
+    objects = {
         "P": {"isa": "PBXProject", "projectDirPath": "Gone", "mainGroup": "G", "buildConfigurationList": "L", "targets": ["T"]},
         "G": {"isa": "PBXGroup", "children": [], "sourceTree": "<group>"},
         "L": {"isa": "XCConfigurationList", "buildConfigurations": ["C"]}, "C": settings,
         "T": {"isa": "PBXAggregateTarget", "name": "All", "buildPhases": [], "dependencies": [], "buildConfigurationList": "M"},
         "M": {"isa": "XCConfigurationList", "buildConfigurations": ["D"]}, "D": settings,
-    }}))
+    }
+
+    def write_project():
+        (empty / "Empty.xcodeproj/project.pbxproj").write_bytes(plistlib.dumps({"archiveVersion": "1", "objectVersion": "56", "rootObject": "P", "objects": objects}))
+
+    write_project()
     arguments = ["build", "-scheme", "All", "-derivedDataPath", str(WORK / "empty-build")]
     forget(empty)
     skyroom_build(app, "project whose folder is gone", says=FIRST_BUILD, arguments=arguments, folder="Empty")
+    objects["P"]["projectDirPath"] = ""
+    objects["T"]["buildPhases"] = ["S"]
+    objects["S"] = {"isa": "PBXShellScriptBuildPhase", "shellPath": "/bin/sh", "shellScript": 'touch "$PROJECT_FILE_PATH/project.pbxproj"', "files": [], "inputPaths": [], "outputPaths": []}
+    write_project()
+    forget(empty)
+    skyroom_build(app, "project that its build changes, first build", says=FIRST_BUILD, arguments=arguments, folder="Empty")
+    skyroom_build(app, "project that its build changes", says="with xcodebuild, for project.pbxproj changed during the last build", folder="Empty")
     forget(empty)
 
 
