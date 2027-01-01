@@ -72,10 +72,15 @@ def skyroom(*args, **options):
 atexit.register(skyroom, "stop")
 
 
+class Reply(dict):
+    def __missing__(self, key):
+        raise KeyError(f"{key} in {dict(self)}")
+
+
 def skyroom_json(*args):
     """(exit status, the object on stdout)"""
     done = skyroom(*args, "--json") if args[0] != "run" else skyroom("run", "--json", *args[1:])
-    return done.returncode, json.loads(done.stdout)
+    return done.returncode, Reply(json.loads(done.stdout))
 
 
 def running():

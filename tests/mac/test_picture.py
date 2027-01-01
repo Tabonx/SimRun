@@ -163,7 +163,7 @@ class PictureTest(WindowTest):
         video, sheet = self.path + ".mp4", self.path + ".sheet.png"
         done = skyroom("eval", *APP, "--json", "--video", video, "--sheet", sheet, "const probe = (method, ...args) => objc.send('Probe', method, ...args); " + script)
         reply = json.loads(done.stdout)
-        self.assertNotIn("error", reply)
+        self.assertIn("value", reply, done.stderr)
         if "error" in reply["recording"]:
             return reply, None, []
         with open(video, "rb") as f:
