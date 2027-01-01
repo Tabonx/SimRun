@@ -160,7 +160,6 @@ void SRSystemStart(void) {
   SRStoreStart();
   SRiCloudStart();
   SRMediaStart();
-  SRHealthStart();
   SRViewServicesStart();
   SRShareSheetStart();
   SRSystemOn(@"launched", ^(NSDictionary *args, SRSystemReply reply) {   // what the app was launched for has failed, or not

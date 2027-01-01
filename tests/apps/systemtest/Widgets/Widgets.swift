@@ -1,4 +1,5 @@
 // SystemWidgets: SystemTest's widget extension, for `skyroom widgets` (tests/system/test_widgets.py).
+import HealthKit
 import SwiftUI
 import WidgetKit
 
@@ -52,6 +53,7 @@ struct NowProvider: TimelineProvider {
   func placeholder(in context: Context) -> Entry { Entry(date: .now, color: .gray) }
   func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(placeholder(in: context)) }
   func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+    print("health in a widget: \(HKHealthStore.isHealthDataAvailable())")
     completion(Timeline(entries: [placeholder(in: context)], policy: .never))
   }
 }

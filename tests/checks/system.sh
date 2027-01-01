@@ -11,7 +11,7 @@
 # check: covers=Purchases:src/sim/shims/app/system/store.m,src/sim/simstore/,src/sim/shims/storekitd/
 # check: covers=BackgroundTasks:src/sim/shims/app/system/tasks.m covers=Web:src/sim/shims/app/webkit/,src/sim/shims/app/system/viewservices.m
 # check: covers=Page:src/sim/shims/app/webkit/,src/script/web.m,src/sim/shims/app/script/axweb.m,src/script/js/web
-# check: covers=WebInspector:src/sim/shims/webinspectord/ covers=Widgets:src/sim/shims/app/system/widgets.m,src/sim/shims/widgets/
+# check: covers=WebInspector:src/sim/shims/webinspectord/ covers=Widgets:src/sim/shims/app/system/widgets.m,src/sim/shims/app/system/health.m,src/sim/shims/widgets/
 # check: covers=WithoutWidgets:src/sim/shims/app/system/widgets.m covers=src/host/skyroom/system.m,src/host/skyroomd/server/system.m
 # check: covers=Intents:src/sim/common/record.m,src/sim/shims/app/system/record.m covers=Widgets:src/sim/common/record.m,src/sim/shims/app/system/record.m
 # check: covers=Location:src/sim/common/record.m,src/sim/shims/app/system/installed.m
