@@ -35,10 +35,30 @@ CGRect SRPageBox(NSDictionary *box) {
   return CGRectMake([box[@"x"] doubleValue], [box[@"y"] doubleValue], [box[@"width"] doubleValue], [box[@"height"] doubleValue]);
 }
 
+#if TARGET_OS_IPHONE
+// The app draws a page in one of its next frames, which on a manual clock come only while a script waits for the app's time.
+static void PassFrames(int most, BOOL (^enough)(void)) {
+  if (most && !enough()) {
+    SRScriptAfter(1000 / 60.0, ^{
+      SRScriptAfterReal(50, ^{   // the page's own process takes real time
+        PassFrames(most - 1, enough);
+      });
+    });
+  }
+}
+#endif
+
 // A page can be read before it is drawn: on iOS before the web view zooms to it, on a Mac long before, but only the first time.
 static void WhenDrawn(id web, dispatch_block_t then) {
 #if TARGET_OS_IPHONE
-  [web _doAfterNextPresentationUpdate:then];
+  __block BOOL drawn = NO;
+  [web _doAfterNextPresentationUpdate:^{
+    drawn = YES;
+    then();
+  }];
+  PassFrames(20, ^{
+    return drawn;
+  });
 #else
   if (SRPageOf(web).answer) {
     then();
