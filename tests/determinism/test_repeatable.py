@@ -511,9 +511,5 @@ class Options(unittest.TestCase):
         self.assertEqual((status, reply["error"]["code"]), (2, "usage"), reply)
 
 
-def tearDownModule():
-    skyroom("stop")
-
-
 if __name__ == "__main__":
     unittest.main()

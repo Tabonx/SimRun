@@ -3,7 +3,6 @@
 
 make -j4 core test-apps && python3 -m unittest discover -s tests/system   (SKYROOM_TEST_RUNTIME: another runtime)
 """
-import atexit
 import json
 import os
 import struct
@@ -19,7 +18,6 @@ from skyroom import ROOT, skyroom, skyroom_json  # noqa: E402
 RUNTIME = os.environ.get("SKYROOM_TEST_RUNTIME")
 
 skyroom("stop")   # one of an older build
-atexit.register(skyroom, "stop")
 
 
 def pixel(path, x, y):
