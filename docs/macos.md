@@ -199,6 +199,8 @@ The sandbox is there for mistakes, not for apps you don't trust.
 - The app can't write to the home folder, nor read the data of other apps, Desktop, Documents, Downloads, Pictures, Movies, Music and
   other disks. It can read the rest of the home folder, and read and write what is outside of it, such as `/tmp` and `/Users/Shared`.
   It can also write what was chosen in a file panel ([docpicker.md](docpicker.md#macos-apps)).
+- Of the folder of `geod` the app reads only the single files that `geod` gives it, each until it gives it back. They hold what a map shows
+  of some cities from close up. What the user looked for in Maps is in the folder of Maps, which stays closed.
 - Services of other apps on this Mac can be reached, also a helper of an installed copy of the app.
 - The network is the Mac's. Whether macOS asks for access to the local network is untested.
 - Every permission is denied without a question: camera, microphone, location, calendars, notifications and so on.
