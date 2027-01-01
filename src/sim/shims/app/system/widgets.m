@@ -1,6 +1,7 @@
 // widgets — the app's widgets as images: starts its widget extension, with widgets.dylib in it, which draws the entries
 // of their timelines (shims/widgets), and ends it again.
 #import <UIKit/UIKit.h>
+#include <crt_externs.h>
 #include <dlfcn.h>
 #include <mach-o/getsect.h>
 #include <signal.h>
@@ -13,7 +14,7 @@
 // executable starts at NSExtensionMain, which would check in with launchd first.
 BOOL SRExtensionProgram(int argc, char *argv[]) {
   unsigned long size = 0;
-  uint8_t *entry = getsectiondata(dlsym(RTLD_MAIN_ONLY, "_mh_execute_header"), "__TEXT", "__swift5_entry", &size);
+  uint8_t *entry = getsectiondata(_NSGetMachExecuteHeader(), "__TEXT", "__swift5_entry", &size);
   if (!entry || size < sizeof(int32_t)) {
     return NO;
   }

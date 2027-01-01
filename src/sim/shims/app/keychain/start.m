@@ -1,5 +1,5 @@
 #import <Foundation/Foundation.h>
-#include <dlfcn.h>
+#include <crt_externs.h>
 #include <mach-o/getsect.h>
 #include <arpa/inet.h>
 #include <errno.h>
@@ -14,7 +14,7 @@ static NSDictionary *read_entitlements(void) {
   // simulator builds: Xcode embeds the entitlements as an XML plist in __TEXT,__entitlements (the ad-hoc signature
   // carries none); device-style signing puts them in the code signature's entitlements blob
   unsigned long size = 0;
-  const uint8_t *p = getsectiondata(dlsym(RTLD_MAIN_ONLY, "_mh_execute_header"), "__TEXT", "__entitlements", &size);
+  const uint8_t *p = getsectiondata(_NSGetMachExecuteHeader(), "__TEXT", "__entitlements", &size);
   NSData *xml = p && size ? [NSData dataWithBytes:p length:size] : nil;
   if (!xml) {
     uint32_t hdr[2] = {0};
