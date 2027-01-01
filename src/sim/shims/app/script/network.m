@@ -48,6 +48,9 @@ void SRInstallNetworkBindings(JSValue *native) {
   network[@"requests"] = ^JSValue *(void) {
     return SRToJS(SRNetworkRequests() ?: @[]);
   };
+  network[@"peers"] = ^JSValue *(void) {
+    return SRToJS(SRNetworkPeers());
+  };
   network[@"inFlight"] = ^int(void) {
     return SRModuleOn(SRModuleNetwork) ? SRNetworkInFlight() : 0;
   };

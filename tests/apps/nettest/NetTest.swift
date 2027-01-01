@@ -73,6 +73,27 @@ final class Staying: NSObject, URLSessionTaskDelegate {
       Logger(subsystem: "com.example.net", category: "test").fault("number \(i) \(String(repeating: "🧨", count: 200))")
     }
   }
+  // Connects to a port of its own, for its number.
+  @objc static func connect(by call: String) -> UInt16 {
+    let server = socket(AF_INET, SOCK_STREAM, 0), client = socket(AF_INET, SOCK_STREAM, 0)
+    var to = sockaddr_in(), size = socklen_t(MemoryLayout<sockaddr_in>.size)
+    to.sin_len = UInt8(size)
+    to.sin_family = sa_family_t(AF_INET)
+    to.sin_addr.s_addr = inet_addr("127.0.0.1")
+    withUnsafeMutablePointer(to: &to) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        precondition(bind(server, $0, size) == 0 && listen(server, 1) == 0 && getsockname(server, $0, &size) == 0)
+        if call == "connectx" {
+          var ends = sa_endpoints_t(sae_srcif: 0, sae_srcaddr: nil, sae_srcaddrlen: 0, sae_dstaddr: $0, sae_dstaddrlen: size)
+          precondition(connectx(client, &ends, sae_associd_t(SAE_ASSOCID_ANY), 0, nil, 0, nil, nil) == 0)
+        } else {
+          typealias Connect = @convention(c) (Int32, UnsafePointer<sockaddr>, socklen_t) -> Int32
+          precondition(unsafeBitCast(dlsym(dlopen(nil, RTLD_NOW), call), to: Connect.self)(client, $0, size) == 0)
+        }
+      }
+    }
+    return to.sin_port.bigEndian
+  }
   @objc static func path() -> String { describe(monitor.currentPath) }
   @objc static func write(_ lines: Int) {
     let start = Date()

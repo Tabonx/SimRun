@@ -36,6 +36,13 @@ expect(app.network.requests("**/routed").length).toBe(1);
 load("$url/redirect", "loadUnredirected:");
 expect(await ended("**/redirect", 2)).toBe("GET /redirect 302 network,GET /redirect 302 network");
 JS
+seen='app.network.requests(); app.network.requests("**/none")'
+skyroom eval NetTest -p $PROFILE "$seen" 2> $TMP/seen || fail "requests without a socket"
+grep "own sockets" $TMP/seen && fail "URLSession as a socket of the app"
+for call in connect 'connect$NOCANCEL' connectx; do
+  port=$(skyroom eval NetTest -p $PROFILE "$seen; const port = objc.send('Net', 'connectBy:', '$call'); console.log(port); $seen" 2> $TMP/seen) || fail "$call"
+  (( $(grep -c "own sockets, which it can't see, were opened to .*127.0.0.1:$port$" $TMP/seen) == 1 )) || fail "$call to $port: $(<$TMP/seen)"
+done
 until skyroom logs NetTest -p $PROFILE | grep -qE "^(loaded 302|failed NSCocoa)"; do sleep 0.1; done
 skyroom logs NetTest -p $PROFILE | grep -q "^loaded 302" || fail "a redirect that the app declines"
 
