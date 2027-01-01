@@ -163,6 +163,7 @@ class PictureTest(WindowTest):
         video, sheet = self.path + ".mp4", self.path + ".sheet.png"
         done = skyroom("eval", *APP, "--json", "--video", video, "--sheet", sheet, "const probe = (method, ...args) => objc.send('Probe', method, ...args); " + script)
         reply = json.loads(done.stdout)
+        self.assertNotIn("error", reply)
         if "error" in reply["recording"]:
             return reply, None, []
         with open(video, "rb") as f:
@@ -212,11 +213,11 @@ class PictureTest(WindowTest):
         move = """const window = objc.send(objc.send('NSApplication', 'sharedApplication'), 'keyWindow'), { x, y } = objc.send(window, 'frame');
             const to = async end => { for (let i = 1; i <= 30; i++) { objc.send(window, 'setFrameOrigin:', { x: x + i * (end - x) / 30, y }); await sleep(20) } };"""
         with self.subTest("over the edge"):
-            reply, size, _ = self.film(move + "await to(-300); await sleep(700); return app.screen()")
+            reply, size, stills = self.film(move + "await to(-300); await sleep(700); return app.screen()")
             self.assertEqual(reply["value"], before)
             self.assertEqual(reply["warnings"], [])
-            self.assertGreater(reply["recording"]["frames"], 10)
-            self.assertGreaterEqual(size[0], before["width"] * before["scale"])
+            width = before["width"] * before["scale"]
+            self.assertEqual([far(stills[-1](x, size[1] / 2), BEHIND) > 20 for x in (20, width - 20, width + 20)], [True, True, False], "all of the window where it is last")
             picture, screen, box = self.picture(left="getByRole('radio', { name: 'Left' })")
             self.assertEqual((picture.width, picture.height), (screen["width"] * screen["scale"], screen["height"] * screen["scale"]))
             self.assertLess(box["left"]["x"] + box["left"]["width"], 300, "it is over the edge")
