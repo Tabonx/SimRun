@@ -46,6 +46,7 @@ class App:
         self.settings = settings
         self.destination = "platform=macOS,arch=arm64" if mac else "generic/platform=iOS Simulator"
         self.project = folder / name
+        forget(self.project)
         shutil.rmtree(self.project, ignore_errors=True)
         self.path = self.project / f"dd/Build/Products/{'Debug' if mac else 'Debug-iphonesimulator'}/{name}.app"
         kept = WORK / f"{name}.{self.digest(touched)}.kept"
@@ -356,7 +357,6 @@ def mac():
     app.shows("macOS: stored property added to a class: the app goes on", "edited", "4 books")
     app.quit()
 
-    forget(app.project)
     skyroom_build(app, "macOS: first build", says=FIRST_BUILD, arguments=app.arguments())
     app.start("--reload")
     app.tap("Desk", role="tab")
@@ -379,15 +379,22 @@ def mac():
     forget(app.project)
 
 
+def ask_builders(project, wish):
+    """Waits for the build services of a project and of those in its folder, which may still plan after a build has ended. Then
+    b"q" ends them, and anything else does nothing. Returns what skyroom recorded."""
+    recordings = [command.parent for command in Path(tempfile.gettempdir()).glob("skyroom-reload/*/command.plist")
+                  if Path(plistlib.loads(command.read_bytes())["directory"]).is_relative_to(project)]
+    for recording in recordings:
+        with socket.socket(socket.AF_UNIX) as builder:
+            if builder.connect_ex(str(recording / "socket")) == 0:
+                builder.send(wish)
+                builder.recv(1)
+    return recordings
+
+
 def forget(project):
-    """Ends the build service of a project and drops what was recorded."""
-    for command in Path(tempfile.gettempdir()).glob("skyroom-reload/*/command.plist"):
-        if plistlib.loads(command.read_bytes())["directory"] == str(project):
-            with socket.socket(socket.AF_UNIX) as builder:
-                if builder.connect_ex(str(command.with_name("socket"))) == 0:
-                    builder.send(b"q")
-                    builder.recv(1)
-            shutil.rmtree(command.parent)
+    for recording in ask_builders(project, b"q"):
+        shutil.rmtree(recording)
 
 
 def cached():
@@ -418,7 +425,6 @@ def build():
     """skyroom build, against xcodebuild in the same build folder."""
     app = App("Duo")
     log = WORK / "Duo.log"
-    forget(app.project)
 
     def products():
         return {str(file): hashlib.sha256(file.read_bytes()).hexdigest() for file in app.path.parent.rglob("*") if file.is_file() and not file.is_symlink()}
@@ -468,8 +474,7 @@ def build():
     forget(app.project)
 
     kit = app.project / "Kit"
-    arguments = ["build", "-scheme", "Kit-Package", "-destination", "platform=macOS", "-derivedDataPath", str(WORK / "kit-build"), "CODE_SIGNING_ALLOWED=NO"]
-    forget(kit)
+    arguments = ["build", "-scheme", "Kit-Package", "-destination", "platform=macOS", "-derivedDataPath", str(app.project / "kit-build"), "CODE_SIGNING_ALLOWED=NO"]
     skyroom_build(app, "package on its own, first build", says=FIRST_BUILD, arguments=arguments, folder="Kit")
     app.edit(WORDS, ("good night", "good day"))
     (kit / ".build").mkdir()
@@ -510,8 +515,7 @@ let package = Package(name: "Flat", platforms: [.macOS(.v15)], targets: [
     (schemes / "Other.xcscheme").write_text('<Scheme version="1.7"><TestAction><TestPlans><TestPlanReference reference="container:Gone.xctestplan"/></TestPlans></TestAction></Scheme>')
     skyroom_build(app, "package beside one that was built", 2, "pass xcodebuild's arguments the first time", folder="Flat")
     forget(kit)
-    arguments = ["build-for-testing", "-scheme", "Planned", "-destination", "platform=macOS", "-derivedDataPath", str(WORK / "flat-build"), "CODE_SIGNING_ALLOWED=NO"]
-    forget(flat)
+    arguments = ["build-for-testing", "-scheme", "Planned", "-destination", "platform=macOS", "-derivedDataPath", str(app.project / "flat-build"), "CODE_SIGNING_ALLOWED=NO"]
     skyroom_build(app, "package with its sources in the root, first build", says=FIRST_BUILD, arguments=arguments, folder="Flat")
     app.edit("Flat/Sub/Flat.swift", ("flat = 1", "flat = 2"))
     skyroom_build(app, "package with its sources in the root, an edit", folder="Flat")
@@ -520,14 +524,14 @@ let package = Package(name: "Flat", platforms: [.macOS(.v15)], targets: [
     skyroom_build(app, "package with its sources in the root, new folder", says="with xcodebuild, for More is new", folder="Flat")
     app.edit("Flat/Flat.xctestplan", ('"one"', '"two"'))
     skyroom_build(app, "test plan of a package", says="with xcodebuild, for Flat.xctestplan changed", folder="Flat")
-    runs = [file.read_text() for file in (WORK / "flat-build/Build/Products").glob("*.xctestrun")]
+    runs = [file.read_text() for file in (app.project / "flat-build/Build/Products").glob("*.xctestrun")]
     check("test plan of a package: what the tests run with", len(runs) == 1 and "<string>two</string>" in runs[0], "\n".join(runs))
-    for run in (WORK / "flat-build/Build/Products").glob("*.xctestrun"):
+    for run in (app.project / "flat-build/Build/Products").glob("*.xctestrun"):
         run.unlink()
     skyroom_build(app, "without its .xctestrun", says=r"with xcodebuild, for \S+\.xctestrun is gone from the build folder", folder="Flat")
-    shutil.rmtree(WORK / "flat-build")
+    ask_builders(flat, b"?")
+    shutil.rmtree(app.project / "flat-build")
     skyroom_build(app, "without its build folder", says="with xcodebuild, for the build folder is new", folder="Flat")
-    forget(flat)
 
     empty = app.project / "Empty"
     (empty / "Empty.xcodeproj").mkdir(parents=True)
@@ -544,8 +548,7 @@ let package = Package(name: "Flat", platforms: [.macOS(.v15)], targets: [
         (empty / "Empty.xcodeproj/project.pbxproj").write_bytes(plistlib.dumps({"archiveVersion": "1", "objectVersion": "56", "rootObject": "P", "objects": objects}))
 
     write_project()
-    arguments = ["build", "-scheme", "All", "-derivedDataPath", str(WORK / "empty-build")]
-    forget(empty)
+    arguments = ["build", "-scheme", "All", "-derivedDataPath", str(app.project / "empty-build")]
     skyroom_build(app, "project whose folder is gone", says=FIRST_BUILD, arguments=arguments, folder="Empty")
     objects["P"]["projectDirPath"] = ""
     objects["T"]["buildPhases"] = ["S"]
@@ -554,14 +557,13 @@ let package = Package(name: "Flat", platforms: [.macOS(.v15)], targets: [
     forget(empty)
     skyroom_build(app, "project that its build changes, first build", says=FIRST_BUILD, arguments=arguments, folder="Empty")
     skyroom_build(app, "project that its build changes", says="with xcodebuild, for project.pbxproj changed during the last build", folder="Empty")
-    forget(empty)
+    forget(app.project)
 
 
 def rebuild():
     """skyroom reload when it can't do without a build, and builds for testing."""
     app = App("Duo")
     books = "Sources/BooksView.swift"
-    forget(app.project)
     skyroom_build(app, "first build", says=FIRST_BUILD, arguments=app.arguments())
     app.start()
     app.quit()

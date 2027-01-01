@@ -10,7 +10,8 @@ second.
   everything on and keeps what `xcodebuild` said: the session, the project's signature, the build request and the answers about
   signing (`recording.m`).
 - After that a process of `skyroom` keeps a service running and sends it the recorded request again (`service.m`). The service
-  finds the changed files itself.
+  finds the changed files itself. It plans the next build right away, so it still writes to the build folder when `xcodebuild`
+  and the command have ended.
 - The protocol is in the source of [swift-build](https://github.com/swiftlang/swift-build). A frame is a channel, a length and
   msgpack. The service refuses a length that isn't in its shortest form.
 - The process ends after 10 idle minutes, or when memory runs out. The service takes 0.4 to 1.4 GB.
