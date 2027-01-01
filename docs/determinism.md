@@ -59,7 +59,9 @@ written again.
 
 ### What still differs
 
-- Web views keep real time. So do `pthread_cond_timedwait` and a library's own `usleep`.
+- Web views keep real time. Each look at a page lets frames of the app's time pass until the page is drawn: mostly one, but more while
+  the page is slow or still empty.
+- `pthread_cond_timedwait` and a library's own `usleep` keep real time too.
 - An app that never rests gets 15 s of CPU time, then 1 s per step. The log says so.
 
 ## Randomness
