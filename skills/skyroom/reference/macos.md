@@ -38,7 +38,8 @@ skyroom reload MyApp -p my-task                                           # afte
 - `fill` sets a slider, a stepper and a date (`fill("2027-01-02 13:45")`) too. A pop-up button opens a menu: tap it, then its item.
 - `hover({ position })` moves the pointer over an element. What appears only then is there for the next action. A tooltip comes after 1 to 2 seconds: `getByRole("tooltip", { name: "Text" })`.
 - `dragTo(locator, { sourcePosition, targetPosition })` drags from element to element, `app.swipe(x0, y0, x1, y1)` from point to point: a
-  divider, the edge of a column, a drawing, a window by its title bar. A locator's `swipe()` and drag and drop, such as reordering rows, fail with an error.
+  divider, the edge of a column, a drawing, a window by its title bar. They also drop: a row at another place in its list, or in another list.
+  A drop that nothing takes, or outside of the app's windows, is an error, and so is a locator's `swipe()`.
 - `scrollTo(locator)` and `scrollToEnd()` scroll. Where they don't, as in a canvas, `app.mouse.wheel(dx, dy)` does after a `hover()`: down with
   a positive `dy`. `app.mouse.move(x, y)` goes to a point.
 - A file panel is a small `dialog` or `sheet` without files. `skyroom pick MyApp -p my-task` says what it takes, with a path it chooses that
@@ -66,7 +67,7 @@ skyroom build build-for-testing -scheme MyApp -destination 'platform=macOS' -der
   skyroom test -j 4 build/DerivedData/Build/Products/*.xctestrun
 ```
 
-- **UI tests** can use the mouse, the trackpad, the keyboard, all menus and take screenshots. Drag and drop, minimizing a window, showing a
+- **UI tests** can use the mouse, the trackpad, the keyboard, all menus and take screenshots. A drop outside of the app's windows, minimizing a window, showing a
   file in Finder and a second app at the same time fail with an error. `MenuBarExtra` and what is in a web page aren't found. A row far down in a `List` has no place
   yet: swipe to it before the click. `xcodebuild test` runs the rest on the user's screen, with the user's mouse and keyboard, so ask first.
 - **Files:** the tests can't change the project, so a missing reference image isn't recorded. In Documents, Desktop, Downloads or iCloud

@@ -246,10 +246,20 @@ static void Drag(NSPoint point) {
     gPointer = point;
     gRecognized = YES;
     [gDragged setFrameOrigin:NSMakePoint(point.x - gGrip.x, point.y - gGrip.y)];
+  } else if (gPressed && SRMacDragHasButton()) {
+    gPointer = point;
+    gRecognized = YES;
+    SRMacDragOver();
   } else if (gPressed) {
     gSent++;
     Move(point);
   }
+}
+BOOL SRMacIsPressed(void) {
+  return gPressed != 0;
+}
+NSWindow *SRMacWindowUnderPointer(void) {
+  return WindowUnder(gPointer);
 }
 static BOOL Wheel(NSPoint point, int dx, int dy, int phase) {
   NSWindow *window = WindowUnder(point);
@@ -306,7 +316,11 @@ static void ReleaseMouse(void) {
   if (gPressed) {
     NSEventType up = gPressed == NSEventTypeLeftMouseDown ? NSEventTypeLeftMouseUp : NSEventTypeRightMouseUp;
     gPressed = 0;
-    PostMouse(up, NO);
+    if (SRMacDragHasButton()) {
+      SRMacDrop(gDrags);
+    } else {
+      PostMouse(up, NO);
+    }
   }
 }
 
@@ -409,6 +423,10 @@ static void Key(uint32_t usage, BOOL down) {
   if (!key) {
     return;
   }
+  if (key->code == kVK_Escape && SRMacDragHasButton()) {
+    SRMacCancelDrag();
+    return;
+  }
   NSEventModifierFlags flags = gHeld;
   NSString *plain = key->function ? [NSString stringWithCharacters:&key->function length:1] : @(gHeld & NSEventModifierFlagShift ? key->shifted : key->plain), *typed = plain;
   if (key->function) {
@@ -431,6 +449,7 @@ static void Key(uint32_t usage, BOOL down) {
 }
 
 void SRMacReleaseInput(void) {
+  SRMacCancelDrag();
   ReleaseMouse();
   for (uint32_t usage = 0xe0; gHeld; usage++) {
     Key(usage, NO);
@@ -451,7 +470,7 @@ static id<NSTextInputClient> TextInput(void) {
 static BOOL IsWaiting(void) {
   NSEventMask input = NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskRightMouseDown | NSEventMaskRightMouseUp | NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged |
                      NSEventMaskRightMouseDragged | NSEventMaskScrollWheel | NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged;
-  return [NSApp nextEventMatchingMask:input untilDate:nil inMode:NSDefaultRunLoopMode dequeue:NO] != nil;
+  return SRMacDragIsWaiting() || [NSApp nextEventMatchingMask:input untilDate:nil inMode:NSDefaultRunLoopMode dequeue:NO];   // looking for one runs the run loop
 }
 
 static void WhenTaken(dispatch_block_t then) {

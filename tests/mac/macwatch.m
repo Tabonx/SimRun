@@ -162,6 +162,9 @@ int main(int argc, char **argv) {
       if ([[NSPasteboard.generalPasteboard.types componentsJoinedByString:@" "] containsString:home]) {
         tell(@"the user's pasteboard changed");
       }
+      if ([[NSPasteboard pasteboardWithName:NSPasteboardNameDrag].types containsObject:@"com.example.skyroom.parcel"]) {
+        tell(@"macOS has what the app dragged");
+      }
       if (samples % 50 == 0 && IsTaken(key)) {
         tell(@"a shortcut is taken");
       }

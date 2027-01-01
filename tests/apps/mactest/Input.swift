@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 @MainActor @Observable final class Did {
   static let shared = Did()
   var last = "nothing"
+  var shelf = "empty"
   var inMenuBar = false
 }
 @MainActor private func did(_ what: String) {
@@ -318,5 +319,91 @@ extension Probe {
     popover.contentViewController = NSHostingController(rootView: Text("Popped").padding())
     let view = NSApp.windows.first { $0.title == title && $0.isVisible }!.contentView!
     popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+  }
+}
+
+// Drag and drop: rows that go to another place or to the next list, and a label whose drag says how it came along and ended.
+final class Parcel: NSTextField, NSDraggingSource {
+  func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { [.copy, .move, .generic] }
+  func draggingSession(_ session: NSDraggingSession, movedTo point: NSPoint) { moves += 1 }
+  func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
+    did("parcel \(operation.rawValue)" + (moves > 1 && window!.frame.contains(point) ? " inside" : ""))
+  }
+  private var moves = 0
+  override func mouseDown(with event: NSEvent) {}
+  override func mouseDragged(with event: NSEvent) {
+    moves = 0
+    let parcel = NSPasteboardItem()
+    parcel.setString("parcel", forType: .string)
+    parcel.setString("parcel", forType: NSPasteboard.PasteboardType("com.example.skyroom.parcel"))
+    let item = NSDraggingItem(pasteboardWriter: parcel)
+    item.setDraggingFrame(bounds, contents: NSImage(named: NSImage.cautionName))
+    beginDraggingSession(with: [item], event: event, source: self)
+  }
+}
+final class Shelf: NSTextField {
+  private var seen: [String] = []
+  private func see(_ what: String, _ info: NSDraggingInfo) {
+    if seen.last != what { seen.append(what) }
+    let local = info.draggingSource != nil && bounds.contains(convert(info.draggingLocation, from: nil))
+    Did.shared.shelf = seen.joined(separator: " ") + (local ? "" : " of another app")
+  }
+  override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation {
+    seen = []
+    see("entered", info)
+    return draggingUpdated(info)
+  }
+  override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
+    see("over", info)
+    return info.draggingSourceOperationMask.contains(.move) ? .move : info.draggingSourceOperationMask.contains(.copy) ? .copy : []
+  }
+  override func draggingExited(_ info: NSDraggingInfo?) { Did.shared.shelf = "left" }
+  override func prepareForDragOperation(_ info: NSDraggingInfo) -> Bool { true }
+  override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+    see(info.draggingPasteboard.string(forType: .string) ?? "nothing", info)
+    guard stringValue == "Asks" else { return true }
+    let alert = NSAlert()
+    alert.messageText = "Replace?"
+    alert.addButton(withTitle: "Replace")
+    alert.addButton(withTitle: "Keep")
+    return alert.runModal() == .alertFirstButtonReturn
+  }
+  override func concludeDragOperation(_ info: NSDraggingInfo?) { Did.shared.shelf += " concluded" }
+}
+struct DragLabel<View: NSTextField>: NSViewRepresentable {
+  let text: String
+  var types: [NSPasteboard.PasteboardType] = []
+  func makeNSView(context: Context) -> View {
+    let view = View(labelWithString: text)
+    view.registerForDraggedTypes(types)
+    return view
+  }
+  func updateNSView(_ view: View, context: Context) {}
+}
+struct ListsView: View {
+  @State var order = ["One", "Two", "Three", "Four"]
+  @State var taken: [String] = []
+  var body: some View {
+    VStack(alignment: .leading) {
+      Text(Did.shared.last).accessibilityIdentifier("lists.did")
+      Text(Did.shared.shelf).accessibilityIdentifier("shelf")
+      Text(order.joined(separator: " ")).accessibilityIdentifier("order")
+      Text("taken " + taken.joined(separator: " ")).accessibilityIdentifier("taken")
+      HStack {
+        DragLabel<Parcel>(text: "Parcel")
+        DragLabel<Shelf>(text: "Shelf", types: [.string])
+        DragLabel<Shelf>(text: "Files only", types: [.fileURL])
+        DragLabel<Shelf>(text: "Asks", types: [.string])
+        CardView()
+      }
+      HStack {
+        List { ForEach(order, id: \.self) { Text($0) }.onMove { order.move(fromOffsets: $0, toOffset: $1) } }
+        List(["a", "b"], id: \.self) { Text($0).draggable("item \($0)") }
+        List { ForEach(taken, id: \.self) { Text($0) }; Text("Drop here") }.dropDestination(for: String.self) { items, _ in
+          taken += items
+          return true
+        }
+      }.frame(height: 160)
+    }.padding().frame(width: 560)
   }
 }
