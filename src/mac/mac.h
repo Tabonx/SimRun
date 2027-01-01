@@ -63,6 +63,8 @@ NSDictionary *SRMacEntitlements(void);   // the app's, not those of the copy tha
 void SRMacSignOutOfICloud(void);
 void SRMacOwnPasteboards(void);
 void SRMacFocus(void);
+void SRMacTakeArguments(void);
+NSString *SRMacNoWindow(void);   // that none is open, and why if it is known; nil if one is
 void SRMacTick(void);
 void SRMacStartSettings(void);
 void SRMacKnowItself(void);

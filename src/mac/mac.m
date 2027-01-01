@@ -69,6 +69,7 @@ __attribute__((constructor)) static void Start(void) {
     SRMacHide();
     SRMacTakeStatusItems();
     SRMacFocus();
+    SRMacTakeArguments();
     SRMacTakeInput();
     SRMacTakeMenus();
     SRMacTick();

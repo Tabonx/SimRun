@@ -298,6 +298,12 @@ final class NotSupportedTests: XCTestCase {
     _ = second.screenshot()
   }
   func testMinimize() { app.windows["MacTest"].buttons[XCUIIdentifierMinimizeWindow].click() }
+  func testArgumentTakenForAFile() {
+    app.terminate()
+    app.launchArguments = ["--sample", "-currency", "CZK"]
+    app.launch()
+    field.click()
+  }
   func testKeyThatIsMissing() { field.typeKey(.F13, modifierFlags: []) }
   func testShortcutWithoutAKey() { field.typeKey("é", modifierFlags: .command) }
   func testAlternateItem() {

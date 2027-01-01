@@ -28,6 +28,7 @@ static SRConnection *Connection(void);
 @property NSUInteger state;
 @property SRPeer *peer;
 @property id found;   // by the last query: XCTest keeps an element without the tree it is in, and then asks for its app
+@property(copy) NSString *noWindow;   // that a macOS app had none open at the last query
 @property int springBoard;   // the process ID of its own, 0: it has none
 @property(copy) NSArray<NSString *> *forgotten;   // the permissions it asks for anew when it is launched
 @property int server;   // the connection to SkyRoom that keeps it running
@@ -98,6 +99,10 @@ static SRTarget *Foreground(void) {
     }
     return nil;
   }
+}
+
+NSString *SRNoWindow(void) {
+  return Foreground().noWindow;
 }
 
 static void Report(SRTarget *t) {
@@ -659,6 +664,9 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
   NSMutableDictionary *q = [request mutableCopy];
   q[@"springboard"] = t == SpringBoard() ? @YES : nil;
   [t.peer send:q reply:^(NSDictionary *answer) {
+    if ([q[@"op"] isEqual:@"matches"]) {
+      t.noWindow = answer[@"noWindow"];
+    }
     reply(answer[@"value"], answer[@"error"]);
   }];
 }

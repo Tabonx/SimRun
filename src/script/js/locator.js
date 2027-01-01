@@ -291,7 +291,8 @@ class Locator {
         return { done: false, why: `${internal.describe(e)} is off screen` + await scroll(e) };
       }
       if (enabled && e.disabled) {
-        return { done: false, why: `${internal.describe(e)} is disabled` };
+        const ofMenuBar = e.role === 'menuitem' && native.ui.inMenu?.() === false;
+        return { done: false, why: `${internal.describe(e)} is disabled` + (ofMenuBar ? ', and of the menu bar: no other menu is open' : '') };
       }
       if (stable) {   // the same frame twice in a row
         const f = JSON.stringify(e.visibleFrame);

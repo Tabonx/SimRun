@@ -864,7 +864,8 @@ void SRMacInstallAX(JSValue *ax) {
   };
   // nothing(): why there are no elements, if it isn't up to them
   ax[@"nothing"] = ^NSString *(void) {
-    return NSApp.hidden ? @"(the app is hidden)" : SRMacWindows().count ? nil : @"(no window is open)";
+    NSString *why = NSApp.hidden ? @"the app is hidden" : SRMacNoWindow();
+    return why ? [NSString stringWithFormat:@"(%@)", why] : nil;
   };
   // refresh(source, done): asks the web pages that the last collect() came across what is on them, for the next one; false if there are none
   ax[@"refresh"] = ^BOOL(NSString *source, JSValue *done) {
