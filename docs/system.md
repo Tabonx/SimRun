@@ -168,6 +168,8 @@ iOS 27.2, measured with the same app.
 
 ## Not supported
 
+- Health. Unlike in the Simulator `isHealthDataAvailable` is NO, and every request fails with `HKErrorHealthDataUnavailable`. The
+  app's log says so once.
 - Notification service and content extensions, VoIP pushes, location triggers. The device token is made up.
 - `startMonitoring(for:)` fails with `kCLErrorRegionMonitoringFailure`, for a reason not found yet. An app with the `location`
   background mode is suspended like any other.

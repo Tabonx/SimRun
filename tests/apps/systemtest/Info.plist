@@ -25,6 +25,10 @@
   <string>To test it</string>
 <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
   <string>To test it</string>
+<key>NSHealthShareUsageDescription</key>
+  <string>To test requests</string>
+<key>NSHealthUpdateUsageDescription</key>
+  <string>To test requests</string>
 <key>NSContactsUsageDescription</key>
   <string>To test it</string>
 <key>NSPhotoLibraryUsageDescription</key>

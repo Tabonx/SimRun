@@ -53,6 +53,12 @@ class Library(AppTest):
             self.events()
         return count
 
+    def test_health(self):
+        said = self.tell("Use Health", "health: ")   # it may not ask whether there is any
+        self.assertEqual(said, ["health ask: true", "health save: true", "health read: true", "health birthday: true", "health: at once"])
+        self.assertEqual(self.tell("Is there Health", "health "), ["health available: false"])
+        self.assertEqual(self.log().count("SkyRoom has no Health"), 1)
+
     def test_contacts(self):
         status, added = skyroom_json("addmedia", self.app, self.file("two.vcf", (VCARD.format("Eva") + VCARD.format("Adam")).encode()))
         self.assertEqual((status, added), (0, {"contacts": 2, "photos": 0, "videos": 0}))

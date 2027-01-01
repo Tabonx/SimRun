@@ -1,5 +1,6 @@
 // The photo library and the contacts, for `skyroom addmedia` and `skyroom privacy`, and the types of files.
 import Contacts
+import HealthKit
 import MobileCoreServices
 import Photos
 import SwiftUI
@@ -52,6 +53,32 @@ enum Library {
     }
   }
 
+  static func health(_ asks: Bool) async {
+    if asks {
+      event("health available: \(HKHealthStore.isHealthDataAvailable())")
+      return
+    }
+    let store = HKHealthStore()
+    let steps = HKQuantityType(.stepCount)
+    let ten = HKQuantitySample(type: steps, quantity: HKQuantity(unit: .count(), doubleValue: 10), start: .now, end: .now)
+    let requests: [(String, () async throws -> Void)] = [
+      ("ask", { try await store.requestAuthorization(toShare: [steps], read: [steps]) }),
+      ("save", { try await store.save(ten) }),
+      ("read", { _ = try await HKSampleQueryDescriptor(predicates: [.quantitySample(type: steps)], sortDescriptors: []).result(for: store) }),
+      ("birthday", { _ = try store.dateOfBirthComponents() }),
+    ]
+    let start = Date.now
+    for (name, request) in requests {
+      do {
+        try await request()
+        event("health \(name): done")
+      } catch {
+        event("health \(name): \((error as? HKError)?.code == .errorHealthDataUnavailable)")
+      }
+    }
+    event("health: \(Date.now.timeIntervalSince(start) < 1 ? "at once" : "late")")
+  }
+
   static func types() {
     let jpg = UTType(filenameExtension: "jpg")
     let own = UTType("com.tabonx.skyroom.cake")
@@ -93,6 +120,8 @@ struct LibraryButtons: View {
       Button("Photos") { Task.detached { await Library.photos() } }
       Button("Save a photo") { Task { await Library.save() } }
       Button("Types", action: Library.types)
+      Button("Is there Health") { Task { await Library.health(true) } }
+      Button("Use Health") { Task { await Library.health(false) } }
     }
   }
 }
