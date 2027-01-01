@@ -405,7 +405,7 @@ def explain(check, why):
 
 def main():
     ap = argparse.ArgumentParser(description='Runs the checks in tests/checks (docs/checks.md).')
-    ap.add_argument('names', nargs='*', help='only the checks whose name contains one of these')
+    ap.add_argument('names', nargs='*', help='only these checks; a name that is none picks those that contain it')
     ap.add_argument('-r', '--runtime', default='', help='the iOS runtime: its version or build, or several with commas (default: the newest)')
     ap.add_argument('-j', '--jobs', type=int, default=SLOTS, help=f'checks at a time (at most {SLOTS} on this Mac, whoever runs them)')
     ap.add_argument('-n', '--repeat', type=int, default=1, metavar='N', help='run them N times, one round after another')
@@ -417,6 +417,7 @@ def main():
     args = ap.parse_args()
     checks = [Check(os.path.join(CHECKS, f)) for f in sorted(os.listdir(CHECKS)) if os.path.splitext(f)[1] in ('.js', '.sh')]
     checks = [part for c in checks for part in c.split()]
+    known = {name for c in checks for name in (c.name, c.label)}
     if args.changed or args.files:
         checks = affected(filter(None, args.files.read().splitlines()) if args.files else changed_files(), checks)
         if not checks:
@@ -424,7 +425,7 @@ def main():
             return 0
     elif not (args.slow or args.names or args.test):
         checks = [c for c in checks if not c.slow]
-    checks = [c for c in checks if not args.names or any(n in c.label for n in args.names)]
+    checks = [c for c in checks if not args.names or any(n in (c.name, c.label) if n in known else n in c.label for n in args.names)]
     if args.test:
         python = [c for c in checks if c.tests]
         if checks and not python:

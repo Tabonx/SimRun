@@ -3,7 +3,7 @@
 ```bash
 make check                                  # build everything, then run every check but the slow ones
 make check SLOW=1                           # the slow ones too
-make check CHECK="keychain apps"            # only those whose name contains one of these
+make check CHECK="keychain apps"            # only these; a name that is no check picks those that contain it, as "mac-" does
 make check CHANGED=1                        # only those that the changes since origin/main can break, uncommitted ones too
 make check RUNTIME=27.2,26.5                # on other installed iOS runtimes (a version or build), side by side
 make check JOBS=2                           # at most this many at a time

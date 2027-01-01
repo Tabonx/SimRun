@@ -76,6 +76,13 @@ class Runner(unittest.TestCase):
         self.assertIn('no check covers unknown', output)
         self.assertEqual(output.splitlines()[:-1], ['doc-links', 'stuck', 'broken', 'flaky', 'left', 'right'])
 
+    def test_the_name_of_a_check_picks_only_that_one(self):
+        write('tests/checks/mac-left.sh', '# check: parts=up,down\n')
+        for names, picked in (['left'], ['left']), (['mac-left'], ['mac-left-up', 'mac-left-down']), (['mac-left-up', 'right'], ['mac-left-up', 'right']), (['lef'], ['left', 'mac-left-up', 'mac-left-down']):
+            self.assertEqual(self.check('-l', *names), (0, '\n'.join(picked) + '\n'))
+        # also when that one isn't among those that a change can break
+        self.assertEqual(self.check('--changed', '-l', 'left')[1].strip(), '')
+
     def test_a_list_of_files_chooses_the_checks_without_git(self):
         shutil.rmtree(os.path.join(ROOT, '.git'))
         self.assertEqual(self.check('--files', '-', '-l', stdin='src/stuck\ntests/checks/broken.sh\n'), (0, 'stuck\ndoc-links\nbroken\n'))
