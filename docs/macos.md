@@ -64,6 +64,7 @@ Scripts have the elements from `ax.m` and `menus.m`, the pictures come from `pic
   Gray is what no window covers. If there is no picture, an error says why. The app's main thread isn't needed.
 - **Idle:** the app is idle once `commitId` of its `CAContext`s stands still and no layer has a running animation. The blinking text
   cursor doesn't count. What another process draws, such as a web page, isn't in it.
+  Windows open and close without their animation, for the library turns off the default `NSAutomaticWindowAnimationsEnabled`.
 - **Appearance:** `_HIMenuBarSetAppearanceOverride` is HIToolbox's own switch for one process. AppKit asks HIToolbox for the appearance of the
   Mac, so nothing in the app is set. The library tells the app of a change, as the notification for it doesn't come.
   The default `AppleInterfaceStyle` stays the user's.
