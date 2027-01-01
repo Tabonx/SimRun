@@ -10,6 +10,8 @@
 #import "device/containers.h"
 #import "device/environment.h"
 #include "keychain.h"
+#include "skyroomd_proto.h"
+#include <notify.h>
 #import "run/question.h"
 #import "interface/interface.h"
 #import "interface/menubar.h"
@@ -91,6 +93,38 @@ static void Rules(void) {
     Require(previous == t || (!previous.canQuit && !previous.canOpen), @"A replaced launch still takes commands");
     previous = t;
   }
+}
+
+// Parallel checks change something many times a second. The last change must not get lost.
+static void News(void) {
+  SRWatch *watch = [SRWatch new];
+  __block int heard = 0;
+  watch.sees = ^BOOL(NSDictionary *found) {
+    return NO;
+  };
+  watch.onNews = ^{
+    heard++;
+  };
+  void (^pass)(NSTimeInterval) = ^(NSTimeInterval seconds) {
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
+  };
+  watch.watching = YES;
+  NSDate *began = [NSDate date];
+  for (int i = 0; i < 20; i++) {
+    notify_post(SKYROOMD_CHANGED);
+    pass(0.02);
+  }
+  int before = heard;
+  Require(before && before <= 1 - began.timeIntervalSinceNow, [NSString stringWithFormat:@"Changes in a row count once a second, not %d times", before]);
+  before = heard;
+  notify_post(SKYROOMD_CHANGED);
+  pass(1.2);
+  Require(heard > before, @"The last change counts");
+  watch.watching = NO;
+  before = heard;
+  notify_post(SKYROOMD_CHANGED);
+  pass(1.2);
+  Require(heard == before, @"Nobody listens any more");
 }
 
 static void Places(void) {
@@ -397,7 +431,7 @@ static void Menu(NSString *runs) {
       printf("%s | %s\n", item.separatorItem ? "-" : item.title.UTF8String, line.UTF8String);
     }
   };
-  [crashes read];
+  watch.onNews();
   print();
   // Its details in the overview count as looking at it.
   [NSApplication sharedApplication];
@@ -506,6 +540,7 @@ int main(int argc, char **argv) {
     NSString *what = argc > 1 ? @(argv[1]) : @"";
     if ([what isEqual:@"rules"]) {
       Rules();
+      News();
       Places();
       Overview();
       Twins();

@@ -47,6 +47,7 @@ typedef NS_ENUM(NSInteger, SRThingState) {
 @property(nonatomic) BOOL watching;
 @property BOOL calm; // looks once a minute, and when a server says that something has changed. Set it first
 @property(copy, nullable) dispatch_block_t onChange;
+@property(copy, nullable) dispatch_block_t onNews; // a server has said that something changed
 @property(copy, nullable) BOOL (^wantsPicture)(SRThing *thing);
 @property(copy, nullable) BOOL (^sees)(NSDictionary *found);
 @property(readonly) BOOL ready;

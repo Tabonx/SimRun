@@ -6,7 +6,6 @@
 #import "hub/presentation.h"
 #import "running/running.h"
 #include "skyroomd_proto.h"
-#include <notify.h>
 #import <UserNotifications/UserNotifications.h>
 
 static const NSUInteger kMost = 8;
@@ -19,7 +18,6 @@ static const CGFloat kPictureHeight = 30;
   SRCrashes *_crashes;
   NSStatusItem *_item;
   NSMenu *_open;
-  int _token;
 }
 - (instancetype)init {
   char runs[1024];
@@ -29,7 +27,6 @@ static const CGFloat kPictureHeight = 30;
 - (instancetype)initWithWatch:(SRWatch *)watch crashes:(SRCrashes *)crashes {
   if ((self = [super init])) {
     __weak SRMenuBar *weakSelf = self;
-    _token = NOTIFY_TOKEN_INVALID;
     _watch = watch;
     _watch.calm = YES;
     _watch.sees = ^BOOL(NSDictionary *found) {
@@ -43,6 +40,9 @@ static const CGFloat kPictureHeight = 30;
     };
     _crashes = crashes;
     _crashes.onChange = _watch.onChange;
+    _watch.onNews = ^{
+      [crashes read];
+    };
     _crashes.onCrash = ^(NSDictionary *run) {
       [weakSelf notify:run];
     };
@@ -62,14 +62,8 @@ static const CGFloat kPictureHeight = 30;
   if (!shown) {
     [NSStatusBar.systemStatusBar removeStatusItem:_item];
     _item = nil;
-    notify_cancel(_token);
     return;
   }
-  __weak SRMenuBar *weakSelf = self;
-  notify_register_dispatch(SKYROOMD_CHANGED, &_token, dispatch_get_main_queue(), ^(int token) {
-    SRMenuBar *me = weakSelf;
-    [me->_crashes read];
-  });
   UNUserNotificationCenter.currentNotificationCenter.delegate = self;
   _item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
   _item.button.imagePosition = NSImageLeading;
