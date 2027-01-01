@@ -451,7 +451,11 @@ static NSSize ScreenSize(NSDictionary<NSString *, NSString *> *env) {
 }
 
 - (void)finish:(SRRequest *)r status:(int)status {
-  LOG(@"%@ (pid %d) exited, status %d", r.title, r.pid, status);
+  if (r.session.leftBecause) {
+    LOG(@"%@ (pid %d) was killed and is still there: %@", r.title, r.pid, r.session.leftBecause);
+  } else {
+    LOG(@"%@ (pid %d) exited, status %d", r.title, r.pid, status);
+  }
   [_pasteboard forgetPid:r.pid];
   [self didUseContainerOf:r];
   r.wasQuit = r.session.terminated;

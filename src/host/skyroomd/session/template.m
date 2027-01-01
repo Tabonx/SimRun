@@ -263,6 +263,10 @@ static BOOL ChangedSince(NSDate *when, NSString *path) {
   return u.answer.pid;
 }
 
+- (void)forget:(pid_t)app {
+  _apps[@(app)] = nil;
+  [self quitIfDone];
+}
 - (BOOL)isUsed {
   return _apps.count > 0;
 }

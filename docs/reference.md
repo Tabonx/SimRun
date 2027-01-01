@@ -50,7 +50,7 @@ With `--json` a command prints one object on stdout. `test` prints one for each 
 | `eval` | `value`, `console`, `warnings`, `snapshot`, `recording`: `video`, `sheet`, `frames`, `seconds`, `warning` or `error` |
 | `crash` | `crash`: `time`, `summary`, `text`, `path`; with `--list` `crashes` |
 | `logs` | `log`: its path, `lines`, `app`, `exit` if the app has exited |
-| `quit`, `screenshot`, `skill` | `quit`, `warning` if the app hung; `path`, `moving`; `path`, `text` |
+| `quit`, `screenshot`, `skill` | `quit`, `warning` if the app hung or its process is still there; `path`, `moving`; `path`, `text` |
 | `sheet` | `sheets`: the pictures it wrote |
 | `diff` | `changed`, `regions`: `x`, `y`, `width`, `height` (points), `pixels`, `most` (of 255), `carets`: the same |
 | `pick` | `chosen`, `cancelled`; without paths `picker`: what the open one takes, or null |

@@ -93,6 +93,9 @@ $(TBIN)/pagetest $(TBIN)/runtest: $(SWIFT_SRC) $(OFFSCREEN_OBJ) $(FILES_STAMP) t
 $(TBIN)/spawntest: tests/launch/spawntest.c $(call mac_objs,src/sim/shims/template/loading.c src/sim/shims/template/dyld.c) | $(TBIN)
 	$(MACCC) -Wall -Isrc/sim/shims/template $^ -o $@
 	@$(SIGN) --entitlements tests/launch/spawntest.entitlements $@
+$(TBIN)/debugger: tests/launch/debugger.c tests/launch/debugger.entitlements | $(TBIN)
+	$(MACCC) -Wall $< -o $@
+	@$(SIGN) --entitlements tests/launch/debugger.entitlements $@
 $(TBIN)/oldserver: tests/cli/oldserver.m | $(TBIN)
 	$(MACCC) $< -framework Foundation -o $@
 
@@ -130,4 +133,4 @@ $(TBIN)/conformances: tests/swift/main.swift $(TBIN)/libShapes.dylib $(TBIN)/lib
 	$(filter-out -parse-as-library,$(call IOS_SWIFT,17.0)) -I $(TBIN) -L $(TBIN) -lShapes $< -Xlinker -rpath -Xlinker $(abspath $(TBIN)) -o $@
 	@$(SIGN) $@
 
-TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/userdrag $(TBIN)/conformances $(TBIN)/misfit.dylib $(TBIN)/misfit-mac.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))
+TEST_PROGS := $(TBIN)/hubtest $(TBIN)/pagetest $(TBIN)/runtest $(TBIN)/windowtest $(TBIN)/launchestest $(TBIN)/spawntest $(TBIN)/debugger $(TBIN)/oldserver $(TBIN)/macwatch $(TBIN)/hosttest $(TBIN)/userdrag $(TBIN)/conformances $(TBIN)/misfit.dylib $(TBIN)/misfit-mac.dylib $(patsubst %,$(TBIN)/%,$(TEST_PROGRAM_NAMES))

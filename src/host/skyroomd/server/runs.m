@@ -98,8 +98,10 @@
   SRSession *session = r.session;
   NSString *title = r.title;
   [r afterExit:^{
-    [client finish:session.hung ? @{ @"ok": @YES, @"warning": [title stringByAppendingString:@" hangs: its main thread didn't answer, so it was killed"] }
-                                : @{ @"ok": @YES }];
+    NSString *warning = session.leftBecause ? [NSString stringWithFormat:@"%@ was quit, but its process %d is still there: %@", title, session.pid, session.leftBecause]
+                        : session.hung      ? [title stringByAppendingString:@" hangs: its main thread didn't answer, so it was killed"]
+                                            : nil;
+    [client finish:warning ? @{ @"ok": @YES, @"warning": warning } : @{ @"ok": @YES }];
   }];
   if ([d[@"untold"] isEqual:@YES]) {
     [r.session terminateUntold];
