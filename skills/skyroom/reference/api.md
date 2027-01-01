@@ -334,4 +334,5 @@ objc.methods("UIViewController", "present");
 - It runs on the app's main thread, so it can touch UIKit directly. The app runs only while the script awaits.
 - All scripts in one launch share a JavaScript context, so `globalThis` persists between them. Each script gets its
   own `console`.
-- Several scripts can run at once. They interleave at their awaits.
+- Several scripts can run at once. They interleave at their awaits. One in a call that doesn't return, such as `runModal`,
+  holds up the others until it times out.

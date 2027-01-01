@@ -251,6 +251,9 @@ static JSValue *SRSend(void) {
   } @catch (id e) {
     return SRThrow([NSString stringWithFormat:@"objc.send: %@ threw %@", [a[1] toString], e]);
   }
+  if (SRScriptRunning().cancelRequested) {
+    return SRThrow(@"objc.send: the script was stopped meanwhile");
+  }
   return SRReturnValue(inv, SRCurrentContext());
 }
 

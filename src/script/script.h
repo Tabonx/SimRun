@@ -34,6 +34,7 @@ JSValue *SRToJS(id object);
 - (instancetype)initWithSource:(NSString *)source flags:(uint32_t)flags emit:(void (^)(uint32_t kind, NSString *text))emit;
 - (void)start;
 - (void)cancel:(NSString *)reason;
+- (BOOL)cancelRequested;
 - (void)answer:(NSString *)json;   // SkyRoom's, to SR_SCRIPT_ASK; any thread
 @end
 
@@ -52,6 +53,9 @@ void SRScriptRun(NSString *source, void (^reply)(id value, NSString *error));
 dispatch_block_t SRInScript(dispatch_block_t body);
 // The same for calls that aren't known yet.
 void (^SRScriptScope(void))(dispatch_block_t body);
+// The script running now, and what it holds down: a finger, a button or a key. They are let go if it is cancelled meanwhile.
+SRScript *SRScriptRunning(void);
+void SRScriptHolds(id what, BOOL down);
 
 // clock.m: `block` on the main thread in `ms` of the app's time; and once the app is launched and at rest, on a manual
 // clock (else at once).

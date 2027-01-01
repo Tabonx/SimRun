@@ -593,10 +593,12 @@ void SRMacInstallInput(JSValue *ui) {
       Move(point);
     }
     PressMouse(window, point, [button isEqual:@"right"] ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown, clicks);
+    SRScriptHolds(@"mouse", YES);
     return nil;
   };
   ui[@"release"] = ^{
     ReleaseMouse();
+    SRScriptHolds(@"mouse", NO);
   };
   // clickCounts(): for how many seconds the last click still counts as the first one of a double click
   ui[@"clickCounts"] = ^double {
@@ -616,6 +618,7 @@ void SRMacInstallInput(JSValue *ui) {
   };
   ui[@"key"] = ^(uint32_t usage, BOOL down) {
     Key(usage, down);
+    SRScriptHolds(@(usage), down);
   };
   // afterKeys(fn): fn called once the app has taken what was posted before
   ui[@"afterKeys"] = ^(JSValue *fn) {

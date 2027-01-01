@@ -16,11 +16,12 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 APP = ("MacTest", "-p", os.environ["PROFILE"])
+SANDBOX = os.path.join(ROOT, "tools/sandbox")
 BEHIND = (128, 128, 128)
 
 
 def skyroom(*args):
-    return subprocess.run([os.path.join(ROOT, "tools/sandbox"), *args], capture_output=True, text=True, timeout=60)
+    return subprocess.run([SANDBOX, *args], capture_output=True, text=True, timeout=60)
 
 
 class Picture:

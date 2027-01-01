@@ -138,6 +138,7 @@ void SRInstallUIBindings(JSValue *native) {
   // touch(finger, phase, x, y): phase 1 began, 2 moved, 3 ended, 4 cancelled (hid.h); scene points
   ui[@"touch"] = ^JSValue *(int finger, int phase, double x, double y) {
     gFingersDown[@(finger)] = phase < 3 ? @(CGPointMake(x, y)) : nil;
+    SRScriptHolds(@(finger), phase < 3);
     SRScriptPointer(CGPointMake(x, y), phase < 3);
     SRHIDTouchFinger(finger, phase, (float)x, (float)y);
     SRScriptSettle();
