@@ -21,8 +21,8 @@ For each app that has run, SkyRoom keeps a process that stopped right after dyld
   comes back, unless another of the files changed.
 - The four used last are kept, for an hour after the app's last launch, 5 to 7 MB each. `skyroom build` makes them anew. None is
   kept under critical memory pressure.
-- SpringBoard and its daemons have templates too, eight at most (`SR_MSG_HELPER`). A confined app spawns them itself, as a fork
-  would be outside its sandbox.
+- SpringBoard, its daemons and the processes of web views have templates too, 14 at most (`SR_MSG_HELPER`). Apps share them. A
+  confined app spawns them itself, as a fork would be outside its sandbox.
 - If there is no template, the app is spawned.
 
 ## The shared cache

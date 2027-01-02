@@ -4,7 +4,7 @@
 // BrowserEngineKit for: +[BEWebContentProcess webContentProcessWithInterruptionHandler:completion:] and friends.
 // BrowserEngineKit finds the appex through LaunchServices (lsd) and has RunningBoard launch it; SkyRoom has neither,
 // so every launch fails ("com.apple.browserEngineKit error 1") and the web view stays blank.
-//   * app side: those class methods are replaced. We spawn the appex executable ourselves, as a child of the app,
+//   * app side: those class methods are replaced. We start the appex executable ourselves, from a template if there is one,
 //     with the app's simns namespace as its bootstrap port (so it reaches the app's in-process render server, the
 //     host's Metal/IOSurface services, trustd, cfprefsd...), and answer with an SRWebKitProcess that does what WebKit
 //     asks of a BE*Process: an XPC connection to the extension, capability grants (no-ops), a visibility-propagation
@@ -63,13 +63,13 @@ static NSString *executable_for(NSString *bundleID) {
   return map[bundleID];
 }
 
-// Spawn `exe` as a child with our namespace as its bootstrap port and wait for its XPC listener port. It gets
+// Start `exe` with our namespace as its bootstrap port and wait for its XPC listener port. It gets
 // xpcservices.dylib (the GPU process compiles shaders) and app.dylib, where only the modules for extensions run: no
 // render server, scene host or input in the extension.
 static pid_t spawn_extension(NSString *exe, NSString *bundleID, mach_port_t *listener) {
   SRHelper h = { .path = exe.fileSystemRepresentation, .role = SRRoleExtension, .insert = "xpcservices.dylib:app.dylib",
                  .environment = @[ [@"XPC_SERVICE_NAME=" stringByAppendingString:bundleID] ], .inNamespace = YES,
-                 .timeoutSeconds = 30, .tag = "webkit" };
+                 .timeoutSeconds = 30, .fromTemplate = YES, .tag = "webkit" };
   pid_t pid = SRSpawnHelper(&h, listener);
   if (pid > 0) {
     LOG("%s: pid %d, listener %#x", bundleID.UTF8String, pid, *listener);
@@ -107,7 +107,7 @@ static NSMutableSet<NSNumber *> *gProcesses;   // those that run; on the main th
 @end
 @implementation SRWebKitProcess
 - (void)watch {
-  // Reap the child; a death we didn't ask for is an interruption (what RunningBoard would report).
+  // Reap it if it is a child; a death we didn't ask for is an interruption (what RunningBoard would report).
   // The source keeps itself alive (its handler holds it) until it fires, even if WebKit has dropped us by then.
   pid_t pid = self.pid;
   dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, pid, DISPATCH_PROC_EXIT, dispatch_get_global_queue(0, 0));
@@ -120,11 +120,9 @@ static NSMutableSet<NSNumber *> *gProcesses;   // those that run; on the main th
     dispatch_async(dispatch_get_main_queue(), ^{
       [gProcesses removeObject:@(pid)];
     });
-    int st = 0;
-    waitpid(pid, &st, 0);
+    waitpid(pid, NULL, 0);
     SRWebKitProcess *p = weakSelf;
-    LOG("pid %d exited (%s %d)%s", pid, WIFSIGNALED(st) ? "signal" : "status", WIFSIGNALED(st) ? WTERMSIG(st) : WEXITSTATUS(st),
-        p && !p.invalidated ? ", interrupted" : "");
+    LOG("pid %d exited%s", pid, p && !p.invalidated ? ", interrupted" : "");
     if (p && !p.invalidated && handler) {
       handler();
     }

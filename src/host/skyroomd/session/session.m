@@ -72,6 +72,7 @@ static NSString *WhyLeft(pid_t pid) {
   __weak SRTemplate *_launchTemplate;
   NSMutableDictionary<NSNumber *, id> *_surfaces;   // by ID; those not used for a second go
   NSMutableSet<NSNumber *> *_usedSurfaces;
+  NSMutableSet<NSNumber *> *_helpers;
   BOOL _forgetting;
   NSSize _contentSize;
   BOOL _takesScripts;
@@ -100,6 +101,7 @@ static NSString *WhyLeft(pid_t pid) {
   _keptOpen = -1;
   _surfaces = [NSMutableDictionary dictionary];
   _usedSurfaces = [NSMutableSet set];
+  _helpers = [NSMutableSet set];
   _scripts = [NSHashTable weakObjectsHashTable];
   _frameObservers = [NSMutableArray array];
   _conditions = [NSMutableDictionary dictionary];
@@ -810,6 +812,7 @@ static NSString *WhyLeft(pid_t pid) {
     [strings addObject:@(s) ?: @""];
   }
   vm_deallocate(mach_task_self(), (vm_address_t)start, m.strings.size);
+  NSMutableSet<NSNumber *> *helpers = _helpers;
   void (^launch)(SRTemplate *) = ^(SRTemplate *t) {
     int fds[3];
     for (int i = 0; i < 3; i++) {
@@ -819,7 +822,13 @@ static NSString *WhyLeft(pid_t pid) {
     NSArray *argv = [strings subarrayWithRange:NSMakeRange(0, m.argc)], *env = [strings subarrayWithRange:NSMakeRange(m.argc, m.envc)];
     sr_template_app_msg_t answer = { .h = { .msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MOVE_SEND_ONCE, 0), .msgh_size = sizeof answer,
                                             .msgh_remote_port = m.h.msgh_remote_port, .msgh_id = SR_MSG_TEMPLATE_LAUNCHED } };
-    answer.pid = [t launchArgv:argv env:env cwd:strings.lastObject session:self->_port bootstrap:m.bootstrap.name fds:fds onExit:^(int status) {}];
+    __block pid_t pid = [t launchArgv:argv env:env cwd:strings.lastObject session:self->_port bootstrap:m.bootstrap.name fds:fds onExit:^(int status) {
+      [helpers removeObject:@(pid)];
+    }];
+    if (pid) {
+      [helpers addObject:@(pid)];
+    }
+    answer.pid = pid;
     mach_msg(&answer.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof answer, 0, 0, 100, 0);
     mach_port_deallocate(mach_task_self(), m.bootstrap.name);
     for (int i = 0; i < 3; i++) {
