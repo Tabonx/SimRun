@@ -264,9 +264,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
     }
   }
   NSMutableDictionary *given = [target.environment mutableCopy];
-  if (target.isMac) {
-    given[@"OS_ACTIVITY_DT_MODE"] = nil;   // has macOS print what each of its libraries logs, hundreds of lines
-  }
+  given[@"OS_ACTIVITY_DT_MODE"] = nil;   // Xcode's: has the system print what each of its libraries logs, hundreds of lines
   [env addEntriesFromDictionary:given];
   NSString *platform = target.platform;
   NSString *(^join)(NSString *, NSArray *) = ^(NSString *first, NSArray *more) {

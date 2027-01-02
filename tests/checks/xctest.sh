@@ -146,6 +146,11 @@ printed by one of Swift Testing
 ✓ ModernTests/passes()" ]] || fail "results among what tests printed, read late: $got"
 skyroom test -p $PROFILE -v --json $passing $bundle 2> $work/verbose | python3 -c 'import json, sys; [json.loads(l) for l in sys.stdin]' \
   && [[ $(grep -c "^printed by " $work/verbose) == 2 ]] || fail "what passed tests printed, with --json"
+skyroom test -p $PROFILE -v $passing build/xctest/SUI.xctestrun > $work/verbose
+(( $(grep -c . $work/verbose) < 30 )) || fail "what iOS's libraries log is printed"
+[[ $(grep -c "\[com.example.tests:words\] logged by one of Swift Testing$" $work/verbose) == 1 ]] || fail "what a test logged"
+OS_ACTIVITY_DT_MODE=1 skyroom test -p $PROFILE -v $passing build/xctest/SUI.xctestrun > $work/verbose
+(( $(grep -c . $work/verbose) > 30 )) || fail "what iOS's libraries log, asked for"
 print secret > $work/secret
 SECRET=$work/secret check "confined tests" 0 "passed ConfinedTests/testCannotReadTheMac()
 passed LegacyTests/testPasses()" --sandbox --only ConfinedTests --only LegacyTests/testPasses $bundle

@@ -11,8 +11,8 @@ skyroom test --clock jump --only MyAppTests/LoginTests --only OtherTests/testOne
 - Only `build-for-testing` makes an `.xctestrun`. After another build, unit tests run from the app:
   `skyroom test …/MyApp.app/PlugIns/MyAppTests.xctest`.
 - It exits 1 if a test fails or a name in `--only` has no test. For a failure it prints the failure's file and line, or what the app printed before a crash.
-- `-v` also shows what passing tests print, between the lines "Test Case … started" and "passed". It is long, so narrow it
-  with `--only`. With `--json` it goes to stderr.
+- `-v` also shows each step of a UI test and what passing tests and the app print and log, between the lines "Test Case … started"
+  and "passed". With `--json` it goes to stderr. What the system's frameworks log is there only with `OS_ACTIVITY_DT_MODE=1`.
 - Give your run its own profile (`-p`) when other agents may be running tests too.
 - `-j 4` divides a target's tests among four processes. Leave it out when they share a server, a port or an account.
 - `--clock jump` skips the time in which tests and app only wait. Leave it out for tests of an animation, a WebSocket,
