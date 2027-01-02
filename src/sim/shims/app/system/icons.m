@@ -1,5 +1,6 @@
 // icons — UIApplication's alternate icons, which lsd would keep for all profiles at once. The app's SpringBoard shows the
-// choice (springboard/look.m) and, with springboard=on, iOS's alert about it.
+// choice (springboard/look.m) and, with springboard=on, iOS's alert about it. And the quick actions of its icon, which the app
+// would read back from SpringBoard.
 #import <UIKit/UIKit.h>
 #import "hook.h"
 #import <objc/runtime.h>
@@ -88,5 +89,13 @@ void SRIconsStart(void) {
   });
   SRReplace(UIApplication.class, sel_registerName("_setAlternateIconName:completionHandler:"), ^(UIApplication *app, NSString *name, void (^completion)(NSError *)) {
     SRChooseIcon(app, name, completion);
+  });
+  __block NSArray<UIApplicationShortcutItem *> *actions = @[];
+  SRForward(UIApplication.class, @selector(setShortcutItems:), set, void (*)(id, SEL, NSArray *), ^(UIApplication *app, NSArray *items) {
+    actions = items ? [[NSArray alloc] initWithArray:items copyItems:YES] : @[];
+    set(app, @selector(setShortcutItems:), items);
+  });
+  SRReplace(UIApplication.class, @selector(shortcutItems), ^NSArray *(id app) {
+    return actions;
   });
 }
