@@ -24,7 +24,8 @@ build in a SkyRoom checkout, it may be old: `skyroom status` shows which SkyRoom
 
 ## Options of `skyroom run`
 
-- Arguments after the app's path are the app's. It gets your shell's environment.
+- Options go before the app's path. Arguments after it are the app's: `MyApp.app -- --mute` gives it one that skyroom has too.
+  It gets your shell's environment.
 - `-p <profile>` gives it data of its own: files, preferences, app groups and keychain. A new name starts with no data.
   All agents on this Mac share one SkyRoom, so always pick a name of your own, and pass `-p` to the other commands too,
   anywhere after the command. It is deleted after a week without use, or by `skyroom profiles delete MyApp 'my-*'`.

@@ -29,11 +29,23 @@ NSString *RunRequest(NSMutableDictionary *o, NSMutableArray<NSString *> *rest, B
   if (capture && (o[@"record"] || (record && *record))) {
     return @"a capture doesn't record: record a run with skyroom run --record <file.har>, then capture with --replay <file.har>";
   }
-  for (NSString *arg in [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
-    if (FindOption(gCommand, arg)) {
-      fprintf(stderr, "skyroom: %s comes after the app, so the app gets it. Options of skyroom go before the app\n", arg.UTF8String);
-    }
+  BOOL all = rest.count > 1 && [rest[1] isEqualToString:@"--"];
+  if (all) {
+    [rest removeObjectAtIndex:1];
   }
+  NSMutableString *warnings = [NSMutableString string];
+  for (NSString *arg in all ? @[] : [rest subarrayWithRange:NSMakeRange(1, rest.count - 1)]) {
+    NSString *flag = [arg componentsSeparatedByString:@"="][0];
+    if (!FindOption(gCommand, flag) && ![@[ @"--json", @"--help" ] containsObject:flag]) {
+      continue;
+    }
+    if ([flag hasPrefix:@"--"]) {
+      gJSON = gJSON || [rest containsObject:@"--json"];
+      return [NSString stringWithFormat:@"%@ is an option of skyroom %@, which goes before the app. To give it to the app: %@ -- %@", flag, gCommand->name, rest[0].lastPathComponent, arg];
+    }
+    [warnings appendFormat:@"skyroom: %@ comes after the app, so the app gets it. Options of skyroom go before the app\n", arg];
+  }
+  fputs(warnings.UTF8String, stderr);
   if (capture) {
     [o addEntriesFromDictionary:@{ @"detach": @YES, @"headless": @YES, @"mute": @YES }];
   }
@@ -180,8 +192,8 @@ static int Run(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
 const Command RunCommand = {
   .name = @"run",
   .does = @"run an iOS or macOS app; --detach leaves it running, --headless without a window",
-  .synopsis = @"[options] <App.app | sim-binary> [args...]",
-  .help = @"Run an app in SkyRoom (started in the background if it isn't open). Its output goes to this terminal, Ctrl-C quits it, and skyroom exits with its status. Arguments after the app are the app's. A macOS app runs too, always hidden and silent, with data and pasteboards of its own; so far build, reload, relaunch, quit, list, logs, crash, profiles, set, pick, screenshot, inspect, capture, eval and test work with it, and of the options here -p, --insert, --headless, --pick, --mute, --reload, --set, --time-zone, --detach, --wait-for, --while and --timeout.",
+  .synopsis = @"[options] <App.app | sim-binary> [[--] args...]",
+  .help = @"Run an app in SkyRoom (started in the background if it isn't open). Its output goes to this terminal, Ctrl-C quits it, and skyroom exits with its status. Arguments after the app are the app's; long options of skyroom are refused there, unless -- comes right after the app. A macOS app runs too, always hidden and silent, with data and pasteboards of its own; so far build, reload, relaunch, quit, list, logs, crash, profiles, set, pick, screenshot, inspect, capture, eval and test work with it, and of the options here -p, --insert, --headless, --pick, --mute, --reload, --set, --time-zone, --detach, --wait-for, --while and --timeout.",
   .options = OPTIONS({ @"-p, --profile", @"<name>", @"profile", @"run it with the data of this profile (files, app groups, keychain), created on first use (default: its default container), e.g. to run it twice with separate data" },
                      { @"-r, --runtime", @"<spec>", @"runtime", @"on this iOS runtime: a build, version or RuntimeRoot (default: SkyRoom's)" },
                      { @"-d, --device", @"<name>", @"device", @"as this device type: a name or identifier (default: the runtime's)", kRepeated },
