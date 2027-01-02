@@ -437,7 +437,8 @@ static void AddDiagnostic(NSDictionary *message, NSMutableArray<NSDictionary *> 
           [failed addObject:[[NSString alloc] initWithData:said encoding:NSUTF8StringEncoding] ?: @""];
         }
       } else if ([name isEqual:@"BUILD_OPERATION_ENDED"]) {
-        result = @{ @"status" : _cancelled ? @1 : JSON(message)[@"status"] ?: @1, @"diagnostics" : diagnostics, @"failed" : failed };
+        result = @{ @"status" : _cancelled ? @1 : JSON(message)[@"status"] ?: @1, @"diagnostics" : SRExplainLinker(diagnostics, [failed componentsJoinedByString:@"\n"]),
+                     @"failed" : failed };
       } else if ([name isEqual:@"ERROR"]) {
         result = @{ @"problem" : [NSString stringWithFormat:@"the build service says: %@", message[1]] };
       }
