@@ -73,6 +73,7 @@ static NSString *WhyLeft(pid_t pid) {
   NSMutableDictionary<NSNumber *, id> *_surfaces;   // by ID; those not used for a second go
   NSMutableSet<NSNumber *> *_usedSurfaces;
   NSMutableSet<NSNumber *> *_helpers;
+  NSArray<NSNumber *> *_stopped;   // while it is suspended
   BOOL _forgetting;
   NSSize _contentSize;
   BOOL _takesScripts;
@@ -250,6 +251,7 @@ static NSString *WhyLeft(pid_t pid) {
     return;
   }
   _exited = YES;
+  [self wake];
   dispatch_source_cancel(_portSource);
   if (_view.inputPort) {
     mach_port_deallocate(mach_task_self(), _view.inputPort);
@@ -391,6 +393,7 @@ static NSString *WhyLeft(pid_t pid) {
 - (void)kill {
   pid_t pid = _pid;
   kill(pid, SIGKILL);
+  [self wake];
   __weak SRSession *weakSelf = self;
   void (^leaveAfter)(NSTimeInterval, BOOL) = ^(NSTimeInterval seconds, BOOL onlyHeld) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -411,7 +414,7 @@ static NSString *WhyLeft(pid_t pid) {
   if (_pid <= 0 || _exited) {
     return;
   }
-  if (_suspended || IsHeld(_pid)) {   // as on iOS; one that is held can't answer
+  if (self.suspended || IsHeld(_pid)) {   // as on iOS; one that is held can't answer
     [self terminateUntold];
     return;
   }
@@ -448,6 +451,44 @@ static NSString *WhyLeft(pid_t pid) {
   }
   return NO;
 }
+static void AddWithStarted(pid_t pid, NSMutableArray<NSNumber *> *all) {
+  [all addObject:@(pid)];
+  pid_t started[256];
+  int count = proc_listchildpids(pid, started, sizeof started);
+  for (int i = 0; i < count && i < (int)(sizeof started / sizeof *started); i++) {
+    AddWithStarted(started[i], all);
+  }
+}
+- (NSArray<NSNumber *> *)processes {
+  NSMutableArray<NSNumber *> *all = [NSMutableArray array];
+  AddWithStarted(_pid, all);
+  for (NSNumber *helper in _helpers) {
+    AddWithStarted(helper.intValue, all);
+  }
+  return all;
+}
+static BOOL IsExtension(pid_t pid) {
+  char path[PROC_PIDPATHINFO_MAXSIZE];
+  return proc_pidpath(pid, path, sizeof path) > 0 && strstr(path, ".appex/");
+}
+- (void)suspend {
+  NSMutableArray<NSNumber *> *stopped = [NSMutableArray array];
+  for (NSNumber *pid in self.processes) {
+    if ((pid.intValue == _pid || IsExtension(pid.intValue)) && !kill(pid.intValue, SIGSTOP)) {
+      [stopped addObject:pid];
+    }
+  }
+  _stopped = stopped;
+}
+- (void)wake {   // also as it ends: its extensions see that only if they run
+  for (NSNumber *pid in _stopped.reverseObjectEnumerator) {
+    kill(pid.intValue, SIGCONT);
+  }
+  _stopped = nil;
+}
+- (BOOL)isSuspended {
+  return _stopped != nil;
+}
 - (void)appWants:(uint32_t)what {
   if (what == SR_APP_ENDING) {
     _ending = YES;
@@ -455,14 +496,7 @@ static NSString *WhyLeft(pid_t pid) {
     _expired = YES;
     [self kill];
   } else if (what == SR_APP_SUSPEND && !_terminated && !self.runsScript) {
-    _suspended = YES;
-    kill(_pid, SIGSTOP);
-  }
-}
-- (void)wake {
-  if (_suspended && !_exited) {
-    _suspended = NO;
-    kill(_pid, SIGCONT);
+    [self suspend];
   }
 }
 - (void)leaveWindow {   // before its sheets go: that nobody is there any more is no answer to them
@@ -730,7 +764,7 @@ static NSString *WhyLeft(pid_t pid) {
   if (!done) {
     return;
   }
-  if (!_scriptPort || _suspended || _exited) {
+  if (!_scriptPort || self.suspended || _exited) {
     done();
     return;
   }

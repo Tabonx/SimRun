@@ -58,6 +58,7 @@ SR_HIDDEN void SRDocPickerStart(void);
 SR_HIDDEN void SRKeychainStart(void);
 SR_HIDDEN void SRNetworkStart(void);
 SR_HIDDEN void SRWebKitStart(void);
+SR_HIDDEN BOOL SRPagesPlay(void);   // sound: the app's audio session doesn't know. The answer is that of the call before
 SR_HIDDEN void SRScriptStart(void);
 SR_HIDDEN void SRTCCStart(void);
 SR_HIDDEN void SRAudioStart(void);

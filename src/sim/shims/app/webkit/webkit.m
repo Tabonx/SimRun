@@ -208,8 +208,18 @@ static BOOL on_screen(UIView *view) {
   return view.window && CGRectIntersectsRect([view convertRect:view.bounds toView:nil], view.window.bounds);
 }
 static NSHashTable<UIView *> *gPages;
+BOOL SRPagesPlay(void) {
+  static _Atomic BOOL play;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    BOOL any = NO;
+    for (UIView *web in gPages) {
+      any = any || [[web valueForKey:@"_isPlayingAudio"] boolValue];
+    }
+    play = any;
+  });
+  return play;
+}
 static void watch_pages(void) {
-  gPages = [NSHashTable weakObjectsHashTable];
   gProcesses = [NSMutableSet set];
   __block dispatch_block_t loaded;
   CFRunLoopObserverRef idle = CFRunLoopObserverCreateWithHandler(NULL, kCFRunLoopBeforeWaiting, true, LONG_MAX, ^(CFRunLoopObserverRef o, CFRunLoopActivity a) {
@@ -332,6 +342,7 @@ void SRWebKitStart(void) {
   gVerbose = getenv("WEBKIT_VERBOSE") != NULL;
   gExtensionsDir = [@(getenv("DYLD_ROOT_PATH") ?: "") stringByAppendingPathComponent:@"System/Library/ExtensionKit/Extensions"];
   _dyld_register_func_for_add_image(image_loaded);
+  gPages = [NSHashTable weakObjectsHashTable];
   SRWhenUsed("WKWebView", ^(Class view) {
     SEL framed = sel_registerName("initWithFrame:configuration:");
     SRForward(view, framed, withFrame, id (*)(id, SEL, CGRect, id), ^id(id made, CGRect frame, id configuration) {

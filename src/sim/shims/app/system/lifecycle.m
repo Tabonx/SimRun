@@ -164,7 +164,7 @@ static BOOL SRPlaysInBackground(void) {
   }
   id session = [NSClassFromString(@"AVAudioSession") sharedInstance];
   SEL active = NSSelectorFromString(@"isActive");
-  return [session respondsToSelector:active] && ((BOOL (*)(id, SEL))objc_msgSend)(session, active);
+  return SRPagesPlay() || ([session respondsToSelector:active] && ((BOOL (*)(id, SEL))objc_msgSend)(session, active));
 }
 
 static void SRStopTimer(void) {
