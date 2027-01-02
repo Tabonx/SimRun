@@ -65,9 +65,10 @@ await expect(page.getByText('joe,Large')).toBeVisible();
 await expect(get('radio', 'Cash')).toBeChecked();
 await expect(get('radio', 'Card')).not.toBeChecked();
 await fails(() => button('Later').tap(soon), /is disabled/);
-for (const e of [get('slider', 'Tip'), field('Due')]) {
-  await fails(() => e.fill('40'), /is in a web page: set its value with web.evaluate\(\)/);
-}
+await fails(() => get('slider', 'Tip').fill('40'), /is in a web page: set its value with web.evaluate\(\)/);
+await fails(() => field('Due').fill('40'), /textbox "Due".* takes YYYY-MM-DD, not "40"/);
+await field('Due').fill('2026-02-03');
+await expect(field('Due')).toHaveValue('2026-02-03');
 await fails(() => field('Name').fill('x', soon), /no element matches in e\d+ window "Web"/);
 expect(await web.evaluate((a, b) => size.value + a + b, 1, 2)).toBe('Large12');
 expect([await web.title(), await web.text('h1')]).toEqual(['Order', 'Order']);
