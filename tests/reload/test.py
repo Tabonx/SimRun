@@ -906,6 +906,15 @@ def rebuild():
     app.start()
     app.edit("Solo.xcodeproj/project.pbxproj", ("objects = {\n", "objects = {\n\n"))
     app.reload("build folder with a name of its own: the project", says="(?s)project.pbxproj changed.*Solo runs again")
+
+    app.quit()
+    app.write("Sources/Extra.swift", 'func extra() -> String { "Title two" }\n')
+    app.start()
+    app.tap("Counter")
+    app.edit("Sources/CounterView.swift", ('"Title one"', "extra()"))
+    skyroom_build(app, "a file that the app is older than", says="^Built in")
+    app.reload("code from a file that the app is older than", says="^Reloaded CounterView.swift")
+    app.shows("code from a file that the app is older than", "Title two")
     app.quit()
     forget(app.project)
 

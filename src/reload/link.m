@@ -29,7 +29,7 @@ typedef struct {
 
 - (instancetype)initWithObjects:(NSArray<SRObject *> *)objects {
   self = [super init];
-  _objects = objects;
+  _objects = [objects copy];
   _bindings = calloc(objects.count, sizeof *_bindings);
   _defined = [NSMutableDictionary dictionary];
   _unresolved = [NSMutableOrderedSet orderedSet];
