@@ -9,8 +9,10 @@
 @interface SRMacRun : NSObject
 @property (readonly) NSString *folder;
 @property (readonly) int lock;
-- (void)end;   // its app has ended: deletes what it had
-+ (void)endThoseLeftBehind;   // by servers that have ended without
+- (void)end;      // its app has ended: the copy stays for the next run, for macOS takes its time to check a new one
+- (void)delete;
++ (void)deleteEnded;
++ (void)deleteThoseLeftBehind;   // by servers that have ended without
 @end
 
 // Copies `app` for a run, which gets the copy under the app's own name, or returns nil and why not. `lacks`: what the app has and the

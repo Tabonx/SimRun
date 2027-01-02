@@ -91,11 +91,8 @@ BOOL SRHasTests(NSDictionary *run) {
 }
 
 - (void)endMac:(SRRequest *)r {
-  SRMacRun *run = r.macRun;
+  [r.macRun end];
   r.macRun = nil;
-  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-    [run end];
-  });
 }
 
 - (NSString *)spawnMac:(SRRequest *)r {

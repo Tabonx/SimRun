@@ -485,6 +485,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
   @objc static func space() -> Int64 {
     try! URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage!
   }
+  // With all files that this process has open, which Process would close
+  @objc static func leaveASleepingProgram() -> Int32 {
+    let arguments = [strdup("sleep"), strdup("15"), nil]
+    return posix_spawn(nil, "/bin/sleep", nil, nil, arguments, nil)
+  }
   @objc static func start(_ program: String, with arguments: [String]) -> String {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: program)
