@@ -51,6 +51,11 @@
 		<string>__TESTHOST__/Contents/PlugIns/MacUITests.xctest</string>
 		<key>UITargetAppPath</key>
 		<string>__TESTROOT__/MacTest.app</string>
+		<key>EnvironmentVariables</key>
+		<dict>
+			<key>DYLD_INSERT_LIBRARIES</key>
+			<string>__DEVELOPERUSRLIB__/libMainThreadChecker.dylib</string>
+		</dict>
 	</dict>
 </dict>
 </plist>

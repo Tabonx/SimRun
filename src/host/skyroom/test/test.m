@@ -94,7 +94,8 @@ extern char **environ;
   }
   return [lines componentsJoinedByString:@"\n"];
 }
-// What was printed before `end` and not shown yet, without the marks by which Xcode tells the tests' output apart.
+// What was printed before `end` and not shown yet, without the marks by which Xcode tells the tests' output apart, and without what
+// libobjc says of two frameworks of iOS that have the same class.
 - (NSData *)outputToShow:(NSUInteger)end wholeLines:(BOOL)wholeLines {
   NSRange rest = NSMakeRange(self.shown, MAX(MIN(end, self.output.length), self.shown) - self.shown);
   if (wholeLines) {
@@ -102,14 +103,13 @@ extern char **environ;
     rest.length = newline.length ? NSMaxRange(newline) - rest.location : 0;
   }
   self.shown += rest.length;
-  NSMutableData *text = [[self.output subdataWithRange:rest] mutableCopy];
-  for (NSString *mark in @[ @"XCTestOutputBarrier", @"\u200B" ]) {
-    NSData *bytes = [mark dataUsingEncoding:NSUTF8StringEncoding];
-    for (NSRange at; (at = [text rangeOfData:bytes options:0 range:NSMakeRange(0, text.length)]).length;) {
-      [text replaceBytesInRange:at withBytes:NULL length:0];
-    }
+  NSStringEncoding bytes = NSISOLatin1StringEncoding;
+  NSMutableString *text = [[NSMutableString alloc] initWithData:[self.output subdataWithRange:rest] encoding:bytes];
+  for (NSString *left in @[ @"XCTestOutputBarrier", @"\\xE2\\x80\\x8B",
+                            @"(?m)^objc\\[\\d+\\]: Class \\S+ is implemented in both /[^\n]*/RuntimeRoot/[^\n]* and /[^\n]*/RuntimeRoot/[^\n]*\n" ]) {
+    [text replaceOccurrencesOfString:left withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, text.length)];
   }
-  return text;
+  return [text dataUsingEncoding:bytes];
 }
 @end
 
@@ -264,9 +264,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
     }
   }
   NSMutableDictionary *given = [target.environment mutableCopy];
-  if (target.isMac) {
-    given[@"OS_ACTIVITY_DT_MODE"] = nil;   // has macOS print what each of its libraries logs, hundreds of lines
-  }
+  given[@"OS_ACTIVITY_DT_MODE"] = nil;   // Xcode's: has the system print what each of its libraries logs, hundreds of lines
   [env addEntriesFromDictionary:given];
   NSString *platform = target.platform;
   NSString *(^join)(NSString *, NSArray *) = ^(NSString *first, NSArray *more) {

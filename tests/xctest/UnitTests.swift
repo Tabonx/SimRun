@@ -1,3 +1,4 @@
+import os
 import Testing
 #if os(macOS)
 import AppKit
@@ -179,6 +180,7 @@ final class StoppedTests: XCTestCase {
 @Suite struct ModernTests {
     @Test func passes() {
         print("printed by one of Swift Testing")
+        Logger(subsystem: "com.example.tests", category: "words").notice("logged by one of Swift Testing")
         #expect(1 + 1 == 2)
     }
 

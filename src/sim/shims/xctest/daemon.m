@@ -450,7 +450,9 @@ static NSArray *EventsOf(id record, NSError **error) {
   [events sortWithOptions:NSSortStable usingComparator:^(NSDictionary *a, NSDictionary *b) {
     return [a[@"offset"] compare:b[@"offset"]];
   }];
-  LOG("%s: %lu events, orientation %ld", [record description].UTF8String, (unsigned long)events.count, (long)[record interfaceOrientation]);
+  if (getenv("XCTEST_VERBOSE")) {
+    LOG("%s: %lu events, orientation %ld", [record description].UTF8String, (unsigned long)events.count, (long)[record interfaceOrientation]);
+  }
   return events;
 }
 
@@ -527,7 +529,9 @@ static NSArray *MacEventsOf(id record, NSError **error) {
   if (moved) {
     add(@{ @"kind": @"hover", @"x": @(at.x), @"y": @(at.y) });
   }
-  LOG("%s: %lu events", [record description].UTF8String, (unsigned long)events.count);
+  if (getenv("XCTEST_VERBOSE")) {
+    LOG("%s: %lu events", [record description].UTF8String, (unsigned long)events.count);
+  }
   return events;
 }
 

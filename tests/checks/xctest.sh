@@ -146,6 +146,11 @@ printed by one of Swift Testing
 ✓ ModernTests/passes()" ]] || fail "results among what tests printed, read late: $got"
 skyroom test -p $PROFILE -v --json $passing $bundle 2> $work/verbose | python3 -c 'import json, sys; [json.loads(l) for l in sys.stdin]' \
   && [[ $(grep -c "^printed by " $work/verbose) == 2 ]] || fail "what passed tests printed, with --json"
+skyroom test -p $PROFILE -v $passing build/xctest/SUI.xctestrun > $work/verbose
+(( $(grep -c . $work/verbose) < 30 )) || fail "what iOS's libraries log is printed"
+[[ $(grep -c "\[com.example.tests:words\] logged by one of Swift Testing$" $work/verbose) == 1 ]] || fail "what a test logged"
+OS_ACTIVITY_DT_MODE=1 skyroom test -p $PROFILE -v $passing build/xctest/SUI.xctestrun > $work/verbose
+(( $(grep -c . $work/verbose) > 30 )) || fail "what iOS's libraries log, asked for"
 print secret > $work/secret
 SECRET=$work/secret check "confined tests" 0 "passed ConfinedTests/testCannotReadTheMac()
 passed LegacyTests/testPasses()" --sandbox --only ConfinedTests --only LegacyTests/testPasses $bundle
@@ -358,6 +363,8 @@ check "what UI tests can't do in a macOS app" 1 "$(printf 'failed NotSupportedTe
 again=$(grep "Retrying" $work/log)
 [[ -n $again && $again != *(MinimizeWindow|Parcel)* ]] || fail "what SkyRoom refuses is made again, or nothing is: $again
 $(tail -40 $work/log)"
+grep -A12 "^Main Thread Checker" $work/log && fail "what has to be on the main thread"
+grep "XCSynthesizedEventRecord" $work/log && fail "SkyRoom's own log, unasked"
 for test in ${(k)why}; do
   said=$(grep "\"NotSupportedTests/$test()\"" $work/out)
   [[ $said == *"$why[$test]"* ]] || fail "the failure of $test doesn't say: $why[$test], but $said"
@@ -463,7 +470,8 @@ unsigned=build/xctest/unsigned$RUNTIME_VERSION/SUIUITests-Runner.app   # always 
 rm -rf $unsigned && ditto build/xctest/SUIUITests-Runner.app $unsigned && rm -r $unsigned/_CodeSignature
 cp "$(xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner" $unsigned/SUIUITests-Runner
 check "a UI test runner built with signing off" 0 "passed SUIUITests/testStepperCounts()" \
-  --only SUIUITests/testStepperCounts --app build/xctest/SUI.app $unsigned
+  -v --only SUIUITests/testStepperCounts --app build/xctest/SUI.app $unsigned 2> $work/verbose
+[[ $(< $work/verbose) == *"Tap "* ]] && ! grep -E "implemented in both|XCSynthesizedEventRecord" $work/verbose || fail "what -v prints of a UI test"
 fi
 
 (( failures )) && { print "$failures failed"; exit 1; }
