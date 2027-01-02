@@ -1,5 +1,6 @@
 // skyroom build: which way to build, xcodebuild when the project itself changed, and what came of it.
 #import "build.h"
+#import <CommonCrypto/CommonDigest.h>
 #include <mach-o/dyld.h>
 #include <signal.h>
 #include <spawn.h>
@@ -87,8 +88,28 @@ static void EndBuilder(SRRecording *recording) {
 }
 
 // ---------------------------------------------------------------- xcodebuild
+static NSString *LineOf(NSDictionary *diagnostic) {
+  NSString *place = diagnostic[@"path"] ? [diagnostic[@"path"] stringByAppendingString:@":"] : @"";
+  for (NSString *key in @[ @"line", @"column" ]) {
+    place = diagnostic[key] ? [place stringByAppendingFormat:@"%@:", diagnostic[key]] : place;
+  }
+  return [NSString stringWithFormat:@"%@%@%@: %@", place, place.length ? @" " : @"", diagnostic[@"kind"], diagnostic[@"message"]];
+}
+
+// Whether `line` is none of those `seen`, of which it is one from now on. A set of the lines themselves would be slow with thousands of
+// them: the hash of a long NSString leaves out most of its characters, and that of an NSDictionary is only its count.
+static BOOL IsNew(NSString *line, NSMutableSet<NSData *> *seen) {
+  NSData *text = [line dataUsingEncoding:NSUTF8StringEncoding];
+  NSMutableData *digest = [NSMutableData dataWithLength:CC_SHA256_DIGEST_LENGTH];
+  CC_SHA256(text.bytes, (CC_LONG)text.length, digest.mutableBytes);
+  NSUInteger before = seen.count;
+  [seen addObject:digest];
+  return seen.count > before;
+}
+
 static NSArray<NSDictionary *> *DiagnosticsIn(NSString *log) {
-  NSMutableOrderedSet<NSDictionary *> *found = [NSMutableOrderedSet orderedSet];
+  NSMutableArray<NSDictionary *> *found = [NSMutableArray array];
+  NSMutableSet<NSData *> *seen = [NSMutableSet set];
   NSRegularExpression *line = [NSRegularExpression regularExpressionWithPattern:@"^(?:(/.*?):(?:(\\d+):(?:(\\d+):)?)? |(?:xcodebuild|ld|clang|clang\\+\\+): )?(error|warning): (.*)$"
                                                                         options:NSRegularExpressionAnchorsMatchLines
                                                                           error:nil];
@@ -100,9 +121,11 @@ static NSArray<NSDictionary *> *DiagnosticsIn(NSString *log) {
     diagnostic[@"path"] = part(1);
     diagnostic[@"line"] = part(2) ? @(part(2).integerValue) : nil;
     diagnostic[@"column"] = part(3) ? @(part(3).integerValue) : nil;
-    [found addObject:diagnostic];
+    if (IsNew(LineOf(diagnostic), seen)) {
+      [found addObject:diagnostic];
+    }
   }
-  return SRExplainLinker(found.array, log);
+  return SRExplainLinker(found, log);
 }
 
 // Those of xcodebuild, which says what isn't trusted but not what to do, and names a plugin only as a step that failed.
@@ -227,24 +250,24 @@ NSDictionary *SRBuild(SRRecording *recording) {
 }
 
 void SRPrintDiagnostics(NSDictionary *result) {
-  NSMutableOrderedSet<NSString *> *lines = [NSMutableOrderedSet orderedSet];
+  NSMutableArray<NSString *> *lines = [NSMutableArray array];
+  NSMutableSet<NSData *> *seen = [NSMutableSet set];
   BOOL explained = NO;
   for (NSDictionary *diagnostic in result[@"diagnostics"]) {
-    NSString *path = diagnostic[@"path"], *place = path ? [path stringByAppendingString:@":"] : @"";
-    if ([path containsString:@"/SourcePackages/"] && ![diagnostic[@"kind"] isEqual:@"error"]) {
-      continue;
+    BOOL error = [diagnostic[@"kind"] isEqual:@"error"];
+    NSString *line = LineOf(diagnostic);
+    if ((error || ![diagnostic[@"path"] containsString:@"/SourcePackages/"]) && IsNew(line, seen)) {
+      [lines addObject:line];
     }
-    for (NSString *key in @[ @"line", @"column" ]) {
-      place = diagnostic[key] ? [place stringByAppendingFormat:@"%@:", diagnostic[key]] : place;
-    }
-    explained = explained || [diagnostic[@"kind"] isEqual:@"error"];
-    [lines addObject:[NSString stringWithFormat:@"%@%@%@: %@", place, place.length ? @" " : @"", diagnostic[@"kind"], diagnostic[@"message"]]];
+    explained = explained || error;
   }
-  if (!explained) {
-    [lines addObjectsFromArray:result[@"failed"]];
+  for (NSString *said in explained ? @[] : result[@"failed"]) {
+    if (IsNew(said, seen)) {
+      [lines addObject:said];
+    }
   }
   if (lines.count) {
-    Print([lines.array componentsJoinedByString:@"\n"]);
+    Print([lines componentsJoinedByString:@"\n"]);
   }
 }
 
