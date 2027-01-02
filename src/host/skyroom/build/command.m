@@ -105,11 +105,33 @@ static NSArray<NSDictionary *> *DiagnosticsIn(NSString *log) {
   return found.array;
 }
 
+// Those of xcodebuild, which says what isn't trusted but not what to do, and names a plugin only as a step that failed.
+static NSArray<NSDictionary *> *DiagnosticsOfXcodebuild(NSString *log) {
+  NSMutableString *said = [log mutableCopy];
+  NSDictionary<NSString *, NSString *> *advice = @{
+    @"^\tValidate plug-in (“.*”) in package (“.*”)$" : @"error: Plugin $1 from package $2 must be enabled before it can be used. If you trust it, pass -skipPackagePluginValidation",
+    @"(: error: Macro “.*” must be enabled before it can be used)$" : @"$1. If you trust it, pass -skipMacroValidation",
+  };
+  for (NSString *pattern in advice) {
+    NSRegularExpression *line = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionAnchorsMatchLines error:nil];
+    [line replaceMatchesInString:said options:0 range:NSMakeRange(0, said.length) withTemplate:advice[pattern]];
+  }
+  return DiagnosticsIn(said);
+}
+
+// The end of its log without the environment of each script.
+static NSString *EndOf(NSString *log) {
+  NSPredicate *useful = [NSPredicate predicateWithFormat:@"NOT SELF BEGINSWITH '    export '"];
+  NSArray<NSString *> *lines = [[log componentsSeparatedByString:@"\n"] filteredArrayUsingPredicate:useful];
+  return [[lines subarrayWithRange:NSMakeRange(lines.count - MIN(lines.count, 30), MIN(lines.count, 30))] componentsJoinedByString:@"\n"];
+}
+
 static NSDictionary *RunXcodebuild(SRRecording *recording) {
   NSString *recorder = [recording.folder stringByAppendingPathComponent:SRRecorderName];
   NSString *log = [recording.folder stringByAppendingPathComponent:@"xcodebuild.log"];
   [NSFileManager.defaultManager removeItemAtPath:recorder error:nil];
   [NSFileManager.defaultManager createSymbolicLinkAtPath:recorder withDestinationPath:OwnExecutable() error:nil];
+  NSDictionary *before = recording.messages ? recording.project : nil;
   [recording forget];
   NSDate *started = NSDate.date;
   NSMutableArray<NSString *> *command = [NSMutableArray arrayWithObject:@"/usr/bin/xcodebuild"];
@@ -121,13 +143,16 @@ static NSDictionary *RunXcodebuild(SRRecording *recording) {
   int status = SRRunLogged(command, recording.directory, environment, log);
   BOOL lacksTestRun = status && [recording.arguments containsObject:@"build-for-testing"];   // xcodebuild itself writes it, at the end
   if (!lacksTestRun) {
-    [recording finishSince:started];
+    [recording finishSince:started before:before];
+  }
+  if (status && !recording.messages) {
+    [recording failed];
   }
   NSString *said = [NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil] ?: @"";
-  NSArray<NSDictionary *> *diagnostics = DiagnosticsIn(said);
+  NSArray<NSDictionary *> *diagnostics = DiagnosticsOfXcodebuild(said);
   BOOL explained = [[diagnostics valueForKey:@"kind"] containsObject:@"error"];
   return @{ @"status" : @(status != 0), @"diagnostics" : diagnostics, @"log" : log,
-            @"failed" : status && !explained ? @[ [LogTail(log, 30, NULL) componentsJoinedByString:@"\n"] ] : @[] };
+            @"failed" : status && !explained ? @[ EndOf(said) ] : @[] };
 }
 
 // ---------------------------------------------------------------- the command
@@ -160,6 +185,7 @@ NSDictionary *SRBuild(SRRecording *recording) {
   recording = [SRRecording recordingOf:recording.arguments in:recording.directory];   // another one may have built while we waited
   NSString *reason = recording.outdated;
   NSMutableArray<NSDictionary *> *said = [NSMutableArray array];
+  NSDictionary<NSString *, NSDictionary *> *written = recording.written;
   NSDictionary *result = nil;
   if (!reason && !RunScripts(recording, @[ @"before" ], NO, said)) {
     result = @{ @"status" : @1, @"diagnostics" : @[], @"failed" : @[] };
@@ -183,7 +209,7 @@ NSDictionary *SRBuild(SRRecording *recording) {
   }
   [recording used];
   if (![result[@"status"] intValue]) {
-    [recording builtSince:began];
+    [recording builtSince:began written:written];
     if (recording.products.length) {
       Ask(@{ @"action" : @"built", @"products" : recording.products }, NO, 2, nil);
     }

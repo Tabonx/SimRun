@@ -34,6 +34,8 @@ The command says why, and records again:
 - The scheme runs scripts, and an `.xcconfig` file or a variable of the command changed: what the scripts get can depend on it. Only
   variables that tell one terminal, login or agent from another don't count, such as `TERM_SESSION_ID` (`Variables` in `recording.m`).
 - A script that the scheme runs before a build changed the project.
+- The last build failed before the service was asked, or, with `build-for-testing`, at all: `xcodebuild` writes the `.xctestrun` at the end.
+- The last build changed the project. A file that it wrote as it was doesn't count, from the second build on.
 - Always, if a package has a build tool plugin, which `xcodebuild` itself runs, or the scheme does more than run scripts, such as
   sending an email.
 

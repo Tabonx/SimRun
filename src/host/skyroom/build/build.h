@@ -20,13 +20,16 @@
 + (instancetype)recordingOf:(NSArray<NSString *> *)arguments in:(NSString *)directory;
 + (instancetype)recordingFor:(BOOL (^)(SRRecording *recording))suits;   // the one built last
 - (void)used;
-- (void)builtSince:(NSDate *)started;   // with success
+- (NSDictionary<NSString *, NSDictionary *> *)written;
+- (void)builtSince:(NSDate *)started written:(NSDictionary<NSString *, NSDictionary *> *)before;   // with success, `written` before it
 @property (nonatomic, readonly) NSArray<NSDictionary *> *scripts;         // scripts.m
 - (NSString *)outdated;   // why the service can't be asked, nil if it can
 // A resource, an Objective-C file, the project: what an app that runs since `started` can't take in. nil if nothing
 - (NSString *)changedBesidesSwiftSince:(NSDate *)started;
-// After xcodebuild has run: keeps what was recorded if the project didn't change after `started`.
-- (void)finishSince:(NSDate *)started;
+- (NSDictionary *)project;
+// After xcodebuild has run: keeps what was recorded. The service can be asked if the project didn't change after `started` and is as `before`.
+- (void)finishSince:(NSDate *)started before:(NSDictionary *)before;
+- (void)failed;   // that build, and nothing was recorded
 - (void)forget;
 @end
 NSString *SRServicePath(void);   // of the Xcode that is selected

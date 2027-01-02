@@ -2,7 +2,7 @@
 """Checks skyroom reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
 into itself and once as a framework) for iOS and macOS, and on SUI, which swiftc builds.
 
-Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [mac] [build] [scripts] [rebuild]     builds them in build/reload, runs them in tools/sandbox, headless
+Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [mac] [build] [scripts] [trust] [rebuild]     builds them in build/reload, runs them in tools/sandbox, headless
 """
 import hashlib
 import os
@@ -572,7 +572,61 @@ let package = Package(name: "Flat", platforms: [.macOS(.v15)], targets: [
     forget(empty)
     skyroom_build(app, "project that its build changes, first build", says=FIRST_BUILD, arguments=arguments, folder="Empty")
     skyroom_build(app, "project that its build changes", says="with xcodebuild, for project.pbxproj changed during the last build", folder="Empty")
+    skyroom_build(app, "project that its build writes as it was", folder="Empty")
+    aggregate(empty, 'uuidgen > "$PROJECT_FILE_PATH/new"')
+    for i in range(3):
+        skyroom_build(app, "project that each build changes", says=f"with xcodebuild, for {['project.pbxproj changed', 'new changed during the last build'][i > 0]}", folder="Empty")
+    aggregate(empty)
+    skyroom_build(app, "build folder of its own", says=FIRST_BUILD, arguments=[*arguments[:-1], str(app.project / "other-build"), f"SYMROOT={app.project}/products"], folder="Empty")
     forget(app.project)
+
+
+def trust():
+    """A plugin and a macro of a package that Xcode doesn't trust, and what is said of a build that failed."""
+    app, package = WORK / "Trust", WORK / "Extra.git"
+    forget(app)
+    for folder in (app, package, WORK / "trust-build"):
+        shutil.rmtree(folder, ignore_errors=True)
+    files = {
+        "Package.swift": """// swift-tools-version: 6.0
+import CompilerPluginSupport
+import PackageDescription
+let package = Package(name: "Extra", platforms: [.macOS(.v14)], products: [.library(name: "Extra", targets: ["Extra"])],
+                      targets: [.target(name: "Extra", dependencies: ["Words"], plugins: ["Maker"]), .macro(name: "Words"), .plugin(name: "Maker", capability: .buildTool())])
+""",
+        "Sources/Extra/Extra.swift": "public let extra = 1\n",
+        "Sources/Words/main.swift": "print()\n",
+        "Plugins/Maker/Maker.swift": """import PackagePlugin
+@main struct Maker: BuildToolPlugin {
+  func createBuildCommands(context: PluginContext, target: Target) -> [Command] { [] }
+}
+""",
+    }
+    commit = "commit refs/heads/main\ncommitter test <> 0 +0000\ndata 0\n"
+    commit += "".join(f"M 100644 inline {name}\ndata {len(text)}\n{text}\n" for name, text in files.items())
+    subprocess.run(["git", "init", "-q", "--bare", package], check=True)
+    subprocess.run(["git", "-C", package, "fast-import", "--quiet"], input=commit, text=True, check=True)
+    (app / "Sources/Trust").mkdir(parents=True)
+    (app / "Sources/Trust/Trust.swift").write_text("import Extra\n")
+    (app / "Package.swift").write_text(f"""// swift-tools-version: 6.0
+import PackageDescription
+let package = Package(name: "Trust", platforms: [.macOS(.v14)], products: [.library(name: "Trust", targets: ["Trust"])], dependencies: [.package(url: "{package.as_uri()}", branch: "main")],
+                      targets: [.target(name: "Trust", dependencies: [.product(name: "Extra", package: "Extra")])])
+""")
+
+    def builds(what, status, says, *options):
+        command = [SKYROOM, "build", "-scheme", "Trust", "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", WORK / "trust-build", "-packageCachePath", WORK / "trust-build/cache", *options]
+        result = subprocess.run(command, cwd=app, capture_output=True, text=True, timeout=300)
+        said = result.stdout + result.stderr
+        check(what, result.returncode == status and re.search(says, said, re.M | re.S) is not None, f"exit {result.returncode}, wanted {status} and /{says}/\n{said}")
+
+    skips = ["-skipPackagePluginValidation", "-skipMacroValidation"]
+    plugin = r"^error: Plugin “Maker” from package “extra” must be enabled before it can be used\. If you trust it, pass -skipPackagePluginValidation\nThe build failed "
+    builds("plugin that isn't trusted", FAILED, plugin + "after .*" + FIRST_BUILD)
+    builds("plugin that isn't trusted, again", FAILED, plugin + "after .*with xcodebuild, for the last build failed")
+    builds("macro that isn't trusted", FAILED, r"error: Macro “Words” from package “Extra” must be enabled before it can be used\. If you trust it, pass -skipMacroValidation\n", skips[0])
+    builds("plugin and macro that are trusted", RELOADED, "^Built in ", *skips)
+    forget(app)
 
 
 def scripts():
@@ -581,8 +635,8 @@ def scripts():
     project, out = WORK / "Scripts", WORK / "ran"
     forget(project)
     shutil.rmtree(project, ignore_errors=True)
-    aggregate(project, 'test ! -e "$SRCROOT/broken"', settings="Base.xcconfig")
-    (project / "Base.xcconfig").write_text('#include? "Flavor.xcconfig"\nGREETING = Hello, Zoë $(MORE:default=you)\n')
+    aggregate(project, 'test ! -e "$SRCROOT/broken"', settings=".Base.xcconfig")
+    (project / ".Base.xcconfig").write_text('#include? "Flavor.xcconfig"\nGREETING = Hello, Zoë $(MORE:default=you)\n')
     (project / "Flavor.xcconfig").write_text("FLAVOR = one\n")
     schemes = project / "Scripts.xcodeproj/xcshareddata/xcschemes"
     schemes.mkdir(parents=True)
@@ -636,7 +690,8 @@ eval "$do"
     write_scheme("Always", 'runPostActionsOnFailure="YES"')
     variable = "with xcodebuild, for the variable {} has another value".format
     first = 'First "one" & \\ two'
-    same("first build", says=FIRST_BUILD, CONFIGURATION="Debug", SCHEME_NAME="Scripts", LABEL="a", do=nested)
+    same("first build, a script fails", says=r"(?s)^said by First(?!.*^    export ).*Run custom shell script 'First.*" + FIRST_BUILD, fail=first)
+    same("first build that gets to Xcode's build service", says="with xcodebuild, for the last build failed", CONFIGURATION="Debug", SCHEME_NAME="Scripts", LABEL="a", do=nested)
     same("without variables that are settings too", says=variable("(CONFIGURATION|SCHEME_NAME|LABEL)"), LABEL="b")
     same("without a variable that isn't a setting", says=variable("LABEL"))
     same("another terminal", TERM_SESSION_ID="2")
@@ -652,8 +707,15 @@ eval "$do"
     (project / "broken").unlink()
     (project / "Flavor.xcconfig").write_text("FLAVOR = two\nLABEL = c\n")
     same("another setting", says="with xcodebuild, for (Flavor.xcconfig changed|the variable LABEL has)", LABEL="c")
+    with (project / ".Base.xcconfig").open("a") as base:
+        base.write("SHAPE = round\n")
+    same("another setting in a hidden file", says="with xcodebuild, for .Base.xcconfig changed", LABEL="c")
     same("a variable that is a setting now", says=variable("LABEL"), LABEL="d")
     same("without a variable that is a setting now", says=variable("LABEL"))
+    (project / "Flavor.xcconfig").write_text("FLAVOR = three\n")
+    write = f"cp '{project}/Flavor.xcconfig' '{project}/new'; mv '{project}/new' '{project}/Flavor.xcconfig'"
+    same("a script that writes a setting as it was, which changed before", says="with xcodebuild, for Flavor.xcconfig changed", do=write)
+    same("a script that writes a setting as it was", do=write)
     once, each = f"[ -e '{schemes}/Extra.xcscheme' ] || touch '{schemes}/Extra.xcscheme'", f"uuidgen > '{schemes}/Extra.xcscheme'"
     said = ran([SKYROOM, "build"], do=once)[3]
     check("a script changes the project: says", "with xcodebuild, for Extra.xcscheme is new" in said, said)
@@ -735,11 +797,32 @@ def rebuild():
     skyroom_build(app, "compile error in the first build for testing, corrected", says="^Built in", arguments=for_testing)
     check("compile error in the first build for testing, corrected: there is a test run", list(app.path.parent.parent.glob("*.xctestrun")) != [])
     skyroom_build(app, "the next build for testing", arguments=for_testing)
+
+    phase = f'{{isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; shellPath = /bin/sh; shellScript = "cp {MOTTO} {MOTTO}.new; [ ! -e edit.txt ] || cat edit.txt > {MOTTO}.new; rm -f edit.txt; mv {MOTTO}.new {MOTTO}"; files = (); }}'
+    app.edit("Duo.xcodeproj/project.pbxproj", ("buildPhases = (", "buildPhases = (B1, "), ("objects = {\n", f"objects = {{\nB1 = {phase};\n"))
+    for _ in range(2):
+        skyroom_build(app, "a build that writes a resource as it was", says="^Built in", arguments=app.arguments())
+    app.start()
+    app.reload("a resource that the build writes as it was", says="Nothing changed")
+    app.edit(WORDS, ("good day", "good evening"))
+    skyroom_build(app, "the next build that writes it")
+    app.reload("an edit beside it", says=r"Reloaded .* s\)\s*\Z")
+    app.write(MOTTO, "read the end\n")
+    app.reload("an edit of that resource", says="(?s)Motto.txt changed.*Duo runs again")
+    app.shows("an edit of that resource", "read the end")
+    app.write(MOTTO, "read again\n")
+    app.reload("as it was before the edit", says="(?s)Motto.txt changed.*Duo runs again")
+    app.reload("as it was before the edit: once", says="Nothing changed")
+    app.write("edit.txt", "read during the build\n")
+    skyroom_build(app, "a build during which the resource is edited")
+    app.reload("a resource that was edited during a build", says="(?s)Motto.txt changed.*Duo runs again")
+    app.reload("a resource that was edited during a build: once", says="Nothing changed")
+    app.quit()
     forget(app.project)
 
 
 def main():
-    tests = {"solo": solo, "views": views, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "mac": mac, "build": build, "scripts": scripts, "rebuild": rebuild}
+    tests = {"solo": solo, "views": views, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "mac": mac, "build": build, "scripts": scripts, "trust": trust, "rebuild": rebuild}
     WORK.mkdir(parents=True, exist_ok=True)
     try:
         for name in sys.argv[1:] or tests:

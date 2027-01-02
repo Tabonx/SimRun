@@ -26,6 +26,10 @@ static NSArray<NSString *> *Names(NSString *directory) {
   return [[all filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF BEGINSWITH '.'"]] sortedArrayUsingSelector:@selector(compare:)];
 }
 
+static NSString *State(NSString *path) {
+  return [Names(path) componentsJoinedByString:@"/"] ?: Digest(path);
+}
+
 static NSString *Real(NSString *path) {
   char real[PATH_MAX];
   return realpath(path.fileSystemRepresentation, real) ? @(real) : path.stringByStandardizingPath;
@@ -137,7 +141,39 @@ static void AddSettings(NSString *file, NSMutableDictionary<NSString *, NSString
   return best;
 }
 
-- (void)builtSince:(NSDate *)started {
+// The project's files that aren't Swift, with those in folders such as asset catalogs, by when they changed.
+- (NSDictionary<NSString *, NSDate *> *)changesOfInputs {
+  NSMutableDictionary<NSString *, NSDate *> *changes = [NSMutableDictionary dictionary];
+  for (NSString *input in _state[@"inputs"]) {
+    changes[input] = SRModified(input);
+    for (NSString *file in [input stringsByAppendingPaths:[NSFileManager.defaultManager enumeratorAtPath:input].allObjects ?: @[]]) {
+      changes[file] = SRModified(file);
+    }
+  }
+  return changes;
+}
+
+// The files that builds have written, with what is in them and when they last became another file: a build can write a file as it was.
+- (NSDictionary<NSString *, NSDictionary *> *)written {
+  NSDictionary<NSString *, NSDictionary *> *last = [NSDictionary dictionaryWithContentsOfFile:[self file:@"written.plist"]];
+  NSMutableDictionary<NSString *, NSDictionary *> *written = [NSMutableDictionary dictionary];
+  for (NSString *file in last) {
+    NSString *digest = State(file);
+    written[file] = [last[file][@"digest"] isEqual:digest] ? last[file] : @{ @"digest" : digest, @"changed" : @(SRModified(file).timeIntervalSince1970) };
+  }
+  return written;
+}
+
+- (void)builtSince:(NSDate *)started written:(NSDictionary<NSString *, NSDictionary *> *)before {
+  NSMutableDictionary<NSString *, NSDictionary *> *written = [before mutableCopy];
+  NSDictionary<NSString *, NSDate *> *changes = self.changesOfInputs;
+  for (NSString *file in changes) {
+    NSString *digest = [changes[file] compare:started] == NSOrderedAscending ? nil : State(file);
+    if (digest && ![before[file][@"digest"] isEqual:digest]) {
+      written[file] = @{ @"digest" : digest, @"changed" : @(changes[file].timeIntervalSince1970) };
+    }
+  }
+  [written writeToFile:[self file:@"written.plist"] atomically:YES];
   [NSData.data writeToFile:[self file:@"built"] atomically:NO];
   [NSFileManager.defaultManager setAttributes:@{ NSFileModificationDate : started } ofItemAtPath:[self file:@"built"] error:nil];
 }
@@ -201,9 +237,13 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"scripts.plist"] error:nil];
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"state.plist"] error:nil];
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"messages.plist"] error:nil];
-  [NSFileManager.defaultManager removeItemAtPath:[self file:@"changed"] error:nil];
+  [NSFileManager.defaultManager removeItemAtPath:[self file:@"failed"] error:nil];
   _state = nil;
   _messages = nil;
+}
+
+- (void)failed {
+  [NSData.data writeToFile:[self file:@"failed"] atomically:NO];
 }
 
 // The settings that xcodebuild reads itself; the service reads those of the project.
@@ -228,7 +268,7 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
   NSString *cache = [_session[@"cachePath"] stringByAppendingPathComponent:@"PIFCache"];
   NSString *derived = Real(_request[@"parameters"][@"arenaInfo"][@"derivedDataPath"] ?: @"/");
   NSDictionary *workspace = Object(cache, @"workspace", _messages[@"workspace"]);
-  NSMutableDictionary<NSString *, NSString *> *contents = [NSMutableDictionary dictionary];
+  NSMutableDictionary<NSString *, NSString *> *contents = [NSMutableDictionary dictionary], *settings = [NSMutableDictionary dictionary];
   NSMutableDictionary<NSString *, NSArray *> *listings = [NSMutableDictionary dictionary];
   NSMutableDictionary<NSString *, NSArray *> *manifests = [NSMutableDictionary dictionary];
   NSMutableSet<NSString *> *headers = [NSMutableSet set], *mine = [NSMutableSet set];
@@ -274,8 +314,12 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
       List(folder, known, wholeRoot || ![folder isEqualToString:root], derived, listings);
     }
     [mine unionSet:known];
+    NSMutableSet<NSString *> *seen = [known mutableCopy];
     for (NSString *folder in folders) {
-      [mine addObjectsFromArray:[folder stringsByAppendingPaths:[Names(folder) pathsMatchingExtensions:@[ @"xcconfig" ]] ?: @[]]];
+      [seen addObjectsFromArray:[folder stringsByAppendingPaths:Names(folder) ?: @[]]];
+    }
+    for (NSString *file in [seen.allObjects pathsMatchingExtensions:@[ @"xcconfig" ]]) {
+      AddSettings(file, settings);
     }
     // Notes and logs come and go in the root, so it counts only if there are sources in it.
     NSPredicate *source = [NSPredicate predicateWithFormat:@"stringByDeletingLastPathComponent == %@ AND pathExtension == 'swift' AND NOT lastPathComponent BEGINSWITH 'Package'", root];
@@ -312,7 +356,7 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
       }
     }
   }
-  return @{ @"contents" : contents, @"listings" : listings, @"manifests" : manifests, @"headers" : headers, @"known" : mine };
+  return @{ @"contents" : contents, @"listings" : listings, @"manifests" : manifests, @"headers" : headers, @"known" : mine, @"settings" : settings };
 }
 
 - (NSString *)changedInProject:(BOOL)allowingNewSwift {
@@ -343,7 +387,7 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
 
 - (NSString *)outdated {
   if (!_messages) {
-    return [NSString stringWithContentsOfFile:[self file:@"changed"] encoding:NSUTF8StringEncoding error:nil] ?: @"it hasn't been built with skyroom yet";
+    return access([self file:@"failed"].fileSystemRepresentation, F_OK) ? @"it hasn't been built with skyroom yet" : @"the last build failed";
   }
   if ([_state[@"unrepeatable"] length]) {
     return _state[@"unrepeatable"];
@@ -370,13 +414,12 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
 
 - (NSString *)changedBesidesSwiftSince:(NSDate *)started {
   NSDate *built = SRModified([self file:@"built"]) ?: started, *seen = [built earlierDate:started];
-  for (NSString *input in self.inputs) {
-    NSMutableArray<NSString *> *files = [NSMutableArray arrayWithObject:input];
-    [files addObjectsFromArray:[input stringsByAppendingPaths:[NSFileManager.defaultManager enumeratorAtPath:input].allObjects ?: @[]]];
-    for (NSString *file in files) {
-      if ([SRModified(file) compare:seen] == NSOrderedDescending) {
-        return [input.lastPathComponent stringByAppendingString:@" changed"];
-      }
+  NSDictionary<NSString *, NSDictionary *> *written = self.written;
+  NSDictionary<NSString *, NSDate *> *changes = self.changesOfInputs;
+  for (NSString *file in changes) {
+    NSNumber *changed = written[file][@"changed"];
+    if ([changes[file] compare:seen] == NSOrderedDescending && !(changed && changed.doubleValue <= seen.timeIntervalSince1970)) {
+      return [file.lastPathComponent stringByAppendingString:@" changed"];
     }
   }
   return [self changedInProject:YES];
@@ -438,37 +481,32 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
   return problem;
 }
 
-- (void)finishSince:(NSDate *)started {
+- (void)finishSince:(NSDate *)started before:(NSDictionary *)before {
   [self readMessages];
   NSDictionary *project = _messages ? self.project : nil;
   if (!project) {
     [self forget];
     return;
   }
-  NSString *derived = Real(_request[@"parameters"][@"arenaInfo"][@"derivedDataPath"] ?: @"/"), *unrepeatable = [self unrepeatableIn:project];
+  NSString *derived = Real(_request[@"parameters"][@"arenaInfo"][@"derivedDataPath"] ?: @"/"), *unrepeatable = [self unrepeatableIn:project], *touched = nil;
   if ([[self.scripts valueForKey:@"settings"] containsObject:@YES]) {   // the service reads them again, for a script they were recorded
-    for (NSString *file in project[@"known"]) {
-      if ([file.pathExtension isEqualToString:@"xcconfig"]) {
-        AddSettings(file, project[@"contents"]);
-      }
-    }
+    [project[@"contents"] addEntriesFromDictionary:project[@"settings"]];
   }
   for (NSString *path in [[project[@"contents"] allKeys] arrayByAddingObjectsFromArray:[project[@"listings"] allKeys]]) {
     // The build itself makes folders in the project file or .swiftpm, and maybe its own in the project's.
     BOOL itself = [derived hasPrefix:[path stringByAppendingString:@"/"]] || (project[@"listings"][path] && ([path containsString:@".xcodeproj"] || [path containsString:@"/.swiftpm"]));
     NSDate *changed = Changed(path);   // nil for a test plan that a scheme names in vain
-    if (!itself && changed && [changed compare:started] != NSOrderedAscending) {
-      [self forget];
-      [[path.lastPathComponent stringByAppendingString:@" changed during the last build"] writeToFile:[self file:@"changed"] atomically:NO encoding:NSUTF8StringEncoding error:nil];
-      return;
+    NSString *what = project[@"contents"][path] ? @"contents" : @"listings";
+    if (!itself && changed && [changed compare:started] != NSOrderedAscending && ![before[what][path] ?: before[@"settings"][path] isEqual:project[what][path]]) {
+      touched = [path.lastPathComponent stringByAppendingString:@" changed during the last build"];
     }
   }
   NSString *products = _request[@"parameters"][@"arenaInfo"][@"buildProductsPath"] ?: @"";
   NSArray<NSString *> *testRuns = [Names(products) pathsMatchingExtensions:@[ @"xctestrun" ]];   // written by xcodebuild itself
   NSDictionary *seen = @{ @"contents" : project[@"contents"], @"listings" : project[@"listings"], @"manifests" : project[@"manifests"] };
   _state = @{ @"project" : seen, @"inputs" : [self inputsIn:project derived:derived], @"service" : SRServicePath(), @"serviceModified" : SRModified(SRServicePath()),
-              @"products" : products, @"testRuns" : [products stringsByAppendingPaths:testRuns],
-              @"environment" : self.scripts.count ? Variables() : @{}, @"unrepeatable" : unrepeatable ?: @"" };
+              @"products" : products, @"testRuns" : [products stringsByAppendingPaths:testRuns ?: @[]],
+              @"environment" : self.scripts.count ? Variables() : @{}, @"unrepeatable" : unrepeatable ?: touched ?: @"" };
   [_state writeToFile:[self file:@"state.plist"] atomically:YES];
 }
 @end
