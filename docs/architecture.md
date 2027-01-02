@@ -81,8 +81,8 @@ unused while Simulator or Device Hub is open. Quitting Device Hub shuts down eve
 
 - Runtimes come from `simctl list runtimes`. A runtime root is spelled by its real path: by `/var/run/…` CoreText doesn't load the
   Chinese and Japanese fonts of a cryptex, and LaunchServices' database is only for processes with its root.
-- SkyRoom's own runtime is chosen in the Settings and read once at the server's start. An app on another one gets a second simns
-  with that runtime's daemons.
+- SkyRoom's own runtime is chosen in the Settings and read once at the server's start. An app on another one, by `--runtime` or
+  the client's `SKYROOM_RUNTIME_ROOT`, gets a second simns with that runtime's daemons.
 - All runtimes share the data directory, so apps on two of them have two cfprefsd over the same files.
 - A device is a CoreSimulator device type. Its `capabilities.plist` (`SIMULATOR_CAPABILITIES`) is what MobileGestalt answers from.
   Without it there is no Dynamic Island, among others. Safe areas and bars are SpringBoard's for the device

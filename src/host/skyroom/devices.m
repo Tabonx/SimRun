@@ -2,7 +2,9 @@
 #import "client.h"
 
 static int Runtimes(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
-  NSDictionary *reply = Request(@{ @"action": @"runtimes" }, YES);
+  NSMutableDictionary *req = [@{ @"action": @"runtimes" } mutableCopy];
+  AskForRuntime(req, o);
+  NSDictionary *reply = Request(req, YES);
   if (reply[@"error"]) {
     return FailWith(reply, nil);
   }
@@ -26,7 +28,7 @@ const Command RuntimesCommand = {
 
 static int Devices(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   NSMutableDictionary *req = [@{ @"action": @"devices" } mutableCopy];
-  req[@"runtime"] = o[@"runtime"];
+  AskForRuntime(req, o);
   NSDictionary *reply = Request(req, YES);
   if (reply[@"error"]) {
     return FailWith(reply, nil);

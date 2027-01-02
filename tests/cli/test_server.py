@@ -43,6 +43,29 @@ class Server(unittest.TestCase):
         self.assertEqual(call("runtimes").stderr, "")
         self.assertNotEqual(server(), before)
 
+    def test_runs_on_the_runtime_each_command_asks_for(self):
+        def ask(root, *args):
+            environment = {name: value for name, value in os.environ.items() if name != "SKYROOM_RUNTIME_ROOT"}
+            return answer([SANDBOX, *args], env=environment | ({"SKYROOM_RUNTIME_ROOT": root} if root else {}))
+        run = ("run", "--json", "--detach", "--headless", "--mute", "-p")
+        listed = lambda root: {r["root"]: r for r in json.loads(ask(root, "runtimes", "--json").stdout)["runtimes"]}
+        devices = lambda root: {d["name"] for d in json.loads(ask(root, "devices", "--json").stdout)["devices"]}
+        skyroom("stop")
+        self.addCleanup(skyroom, "stop")
+        self.assertIn("No installed iOS runtime matches \\\"/nowhere\\\"", ask("/nowhere", *run, "nowhere", SUI).stdout)
+        pid = skyroom_json("status")[1]["pid"]
+        usual = json.loads(ask(None, *run, "usual", SUI).stdout)["runtime"]
+        runtimes = listed(None)
+        self.assertEqual([r["name"] for r in runtimes.values() if r["current"]], [usual])
+        for root, runtime in runtimes.items():
+            self.assertTrue(listed(root)[root]["current"])
+            if runtime["name"] != usual:
+                self.assertEqual(json.loads(ask(root, *run, runtime["build"], SUI).stdout)["runtime"], runtime["name"])
+                self.assertEqual(json.loads(ask(None, "relaunch", "--json", "SUI", "-p", runtime["build"]).stdout)["runtime"], runtime["name"])
+                for device in list(devices(None) - devices(root))[:1]:
+                    self.assertIn("has no device type", ask(root, *run, "late", "-d", device, SUI).stdout)
+        self.assertEqual(skyroom_json("status")[1]["pid"], pid)
+
     def test_gives_way_to_one_whose_server_was_the_app_itself(self):
         def put_outside(app):
             nested = os.path.join(app, "Contents", "Helpers", "SkyRoom.app")

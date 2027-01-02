@@ -123,7 +123,7 @@ environment of its `skyroom run`, or of its Run sheet. Neither gets the variable
 | Server | Effect |
 |---|---|
 | `SKYROOMD_SOCKET`, `SKYROOM_DATA`, `SKYROOMD_LOG` | the socket, data directory and log of a server of its own, as `tools/sandbox` sets them. A log over 10 MB is moved to `.old` |
-| `SKYROOM_RUNTIME_ROOT` | the default runtime, instead of the Settings' |
+| `SKYROOM_RUNTIME_ROOT` | the default runtime, instead of the Settings'. `run`, `test`, `capture`, `devices` and `runtimes` go by their own, whatever the server was started with |
 | `SKYROOM_DEVICE` | the default device type, by identifier or name |
 | `SKYROOM_LAUNCH_SERVICES`, `SKYROOM_SHADERS`, `SKYROOM_METRICS` | folders for what the runtime takes long to make (default in `~/Library/Caches/com.tabonx.skyroom`) |
 | `SKYROOMD_IDLE`, `SKYROOM_APP_IDLE`, `SKYROOM_PROFILE_IDLE` | seconds until an idle server quits (3600), an unused app is quit (1800), a profile that only headless runs used is deleted (a week); 0: never |

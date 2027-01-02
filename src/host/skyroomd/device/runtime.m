@@ -412,13 +412,13 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
 }
 
 + (NSString *)runtimeRoot {
+  NSString *o = NSProcessInfo.processInfo.environment[@"SKYROOM_RUNTIME_ROOT"];
+  return o.length ? [SRRuntime runtimeAtRoot:o].root ?: o : [self chosenRuntimeRoot];
+}
++ (NSString *)chosenRuntimeRoot {
   static NSString *root;
   static NSSet<NSString *> *mounted;   // when it was chosen: macOS mounts and unmounts runtimes while SkyRoom runs
   static CFAbsoluteTime changed;       // CoreSimulator knows a new one a moment later
-  NSString *o = NSProcessInfo.processInfo.environment[@"SKYROOM_RUNTIME_ROOT"];
-  if (o.length) {
-    return [SRRuntime runtimeAtRoot:o].root ?: o;
-  }
   NSSet *now = [NSSet setWithArray:ScannedRuntimeRoots()];
   @synchronized(self) {
     BOOL same = [now isEqualToSet:mounted];
@@ -439,6 +439,9 @@ static SRDeviceType *UsualPhone(NSArray<SRDeviceType *> *types) {
 
 + (SRRuntime *)defaultRuntime {
   return [SRRuntime runtimeAtRoot:[self runtimeRoot]];
+}
++ (SRRuntime *)usualRuntime {
+  return [SRRuntime runtimeAtRoot:[self chosenRuntimeRoot]];
 }
 
 @end
