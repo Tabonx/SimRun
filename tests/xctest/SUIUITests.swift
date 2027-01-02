@@ -109,6 +109,19 @@ final class SUIUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 2)
     }
 
+    func testFindsWhatComesShortlyBeforeTheTimeout() {
+        for busy in [0, 0.5] {
+            for seconds in 1 ... 5 {
+                let start = Date()
+                let late = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in Date().timeIntervalSince(start) > Double(seconds) - 0.1 }, object: nil)
+                DispatchQueue.main.async {
+                    Thread.sleep(forTimeInterval: busy)
+                }
+                XCTAssertEqual(XCTWaiter.wait(for: [late], timeout: Double(seconds) + 0.3), .completed, "after \(seconds) s, busy for \(busy) s")
+            }
+        }
+    }
+
     @MainActor
     func testRowOpensAndGoesBack() {
         XCTAssertTrue(app.staticTexts["Row 3"].isHittable)

@@ -3,7 +3,7 @@
 # check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,mac,mac-ui,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around any-runtime=mac,mac-ui macos=mac,mac-ui
 # check: covers=src/host/skyroom/test/,src/sim/shims/xctest/ covers=crashes:src/host/skyroomd/crash/
 # check: covers=ui-keyboard:src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,tests/apps/keyboardtest/ covers=ui-apps:src/sim/shims/app/springboard/
-# check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m
+# check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m,src/sim/shims/app/webkit/webkit.m
 # check: covers=jump-around:src/sim/shims/determinism/jump.m
 # check: covers=mac:src/mac/xctest/,src/mac/mac,src/mac/hide.m,src/mac/entitlements.m,src/host/closed/,src/host/skyroomd/server/mac.m,src/host/skyroomd/apps/maccopy,src/host/skyroomd/isolation/,tests/mac/,tests/apps/mactest/
 # check: covers=mac-ui:src/mac/,src/host/skyroomd/server/mac.m,tests/mac/,tests/apps/mactest/
@@ -424,7 +424,8 @@ fi
 if part jump; then
 ui "taps on a clock that jumps" 1 --jobs 2 --clock jump -- 'passed SUIUITests/testStepperCounts()' 'passed SUIUITests/testSwipeFromTheEdgeGoesBack()' \
   'passed SUIUITests/testRotation()' 'passed SUIUITests/testBackgroundAndBack()' 'passed SUIUITests/testWebContent()' 'failed SUIUITests/testFails()' \
-  'passed SUIUITests/testTextThatAPageAddsLater()'
+  'passed SUIUITests/testTextThatAPageAddsLater()' 'passed SUIUITests/testWaitsNoLongerThanItMust()' \
+  'passed SUIUITests/testFindsWhatComesShortlyBeforeTheTimeout()'
 python3 -c '
 import json, sys
 [took] = [r["duration"] for r in map(json.loads, open(sys.argv[1])) if r.get("test") == "SUIUITests/testFails()"]

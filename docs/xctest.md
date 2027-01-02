@@ -74,8 +74,8 @@ serves the runner over it.
   reference is a message on its way, as soon as any process closes another Unix socket.
 - The location is the same in all processes of a run with `-j`, and is cleared when the runner exits.
 - **Expectations.** XCTest evaluates a predicate once a second, first after a second. `xctest.m` has it look every 0.1 s, but leaves the
-  app three times as long to itself as the last look took, up to a second, because the app answers on its main thread. On a clock that jumps XCTest's
-  second stays, as it is skipped and a look isn't.
+  app three times as long to itself as the last look took, up to a second, because the app answers on its main thread. On a clock that jumps
+  the looks may be all that a wait costs, so there it also leaves as long as it has waited, but looks at each full second as XCTest does.
 
 ### macOS apps
 

@@ -98,25 +98,36 @@ static id MakeIDESession(id delegate) {
 
 // waitForExistence and every other expectation of a predicate look once a second, first after a second. That is most of their time if what
 // they wait for is there by then. So they look ten times as often, but leave the app three times as long to itself as a look has taken, up
-// to XCTest's second: it answers on its main thread, and would get nothing else done.
-static void LookSooner(void) {
-  SEL look = @selector(_considerFulfilling);
-  Method method = SRMethod(NSClassFromString(@"XCTNSPredicateExpectation"), look, "v@:");
+// to XCTest's second: it answers on its main thread, and would get nothing else done. On a clock that jumps a wait may cost nothing but
+// its looks, so there they also leave as long as they have waited, but look at each full second as XCTest does.
+static void LookSooner(BOOL jumps) {
+  static const double kInterval = 0.1;
+  static const void *kBegan = &kBegan, *kNext = &kNext;
+  Class expectation = NSClassFromString(@"XCTNSPredicateExpectation");
+  SEL look = @selector(_considerFulfilling), begin = @selector(setHasBeenWaitedOn:wait:);
+  Method method = SRMethod(expectation, look, "v@:");
   if (!method) {
     return;
   }
+  SRForward(expectation, begin, waitOn, void (*)(id, SEL, BOOL, id), ^(id self, BOOL waitedOn, id wait) {
+    objc_setAssociatedObject(self, kBegan, @(NSProcessInfo.processInfo.systemUptime), OBJC_ASSOCIATION_RETAIN);
+    waitOn(self, begin, waitedOn, wait);
+  });
   void (*original)(id, SEL) = (void *)method_getImplementation(method);
-  static const void *kNext = &kNext;
   method_setImplementation(method, imp_implementationWithBlock(^(id self) {
     double start = NSProcessInfo.processInfo.systemUptime;
     if (start < [objc_getAssociatedObject(self, kNext) doubleValue]) {
       return;
     }
     original(self, look);
-    double end = NSProcessInfo.processInfo.systemUptime;
-    objc_setAssociatedObject(self, kNext, @(end + MIN(3 * (end - start), 1)), OBJC_ASSOCIATION_RETAIN);
+    double end = NSProcessInfo.processInfo.systemUptime, next = end + MIN(3 * (end - start), 1);
+    if (jumps) {
+      double began = [objc_getAssociatedObject(self, kBegan) doubleValue], waited = end - began;
+      next = MIN(MAX(next, end + waited), began + floor(waited) + 1 - kInterval / 2);
+    }
+    objc_setAssociatedObject(self, kNext, @(next), OBJC_ASSOCIATION_RETAIN);
   }));
-  [NSUserDefaults.standardUserDefaults registerDefaults:@{ @"XCTNSPredicateExpectationPollingIntervalDefault": @0.1 }];
+  [NSUserDefaults.standardUserDefaults registerDefaults:@{ @"XCTNSPredicateExpectationPollingIntervalDefault": @(kInterval) }];
 }
 
 __attribute__((constructor)) static void SRXCTestStart(void) {
@@ -128,9 +139,8 @@ __attribute__((constructor)) static void SRXCTestStart(void) {
   void (*alwaysSkip)(void) = dlsym(RTLD_DEFAULT, "SRClockAlwaysSkip");
   if (alwaysSkip) {
     alwaysSkip();
-  } else {
-    LookSooner();   // not where the second is skipped: a look costs more there
   }
+  LookSooner(alwaysSkip != NULL);
   SREmit(@{ @"event": @"process", @"pid": @(getpid()) });
   setenv("XCTestSessionIdentifier", NSUUID.UUID.UUIDString.UTF8String, 1);
   setenv("XCTestBundlePath", [SRTestPlan()[@"bundle"] UTF8String], 1);
