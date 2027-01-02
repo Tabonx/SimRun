@@ -91,18 +91,14 @@ crash() {
   text=$($skyroom crash ${app:t:r} 2> /dev/null) && print -r -- $text > $out/crash.txt
 }
 
-update_base() {
-  mkdir -p $tree
-  GIT_INDEX_FILE=$tree.index git --git-dir=$(git -C $root rev-parse --absolute-git-dir) --work-tree=$tree -C $tree read-tree --reset -u origin/main || return
-  git -C $root log -1 --format='base: %h %s' origin/main
-}
-
 goals=(core)
 [[ $app == *.app ]] || { goals+=(build/apps/$app.app); app=$tree/build/apps/$app.app; }
 lock build
-[[ $tree == $root ]] || update_base || exit 1
+[[ $tree == $root ]] || $root/tools/base || exit 1
 if ! make -q -C $tree $goals > /dev/null 2>&1; then
-  if ! make -C $tree -j$(sysctl -n hw.ncpu) $goals < /dev/null > $out/build.log 2>&1; then
+  build=(make -C $tree -j$(sysctl -n hw.ncpu))
+  [[ $tree == $root ]] || build=($root/tools/base)
+  if ! $build $goals < /dev/null > $out/build.log 2>&1; then
     grep -E 'error|\*\*\*' $out/build.log >&2 || tail -20 $out/build.log >&2
     exit 1
   fi

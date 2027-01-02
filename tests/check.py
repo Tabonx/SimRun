@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the checks in tests/checks (docs/checks.md): `make check`, or tests/check.py [option...] [name...]."""
-import argparse, concurrent.futures, contextlib, copy, ctypes, fcntl, functools, glob, itertools, json, os, re, shlex, shutil, signal, socket, subprocess, sys, threading, time
+import argparse, collections, concurrent.futures, contextlib, copy, ctypes, fcntl, functools, glob, itertools, json, os, re, shlex, shutil, signal, socket, subprocess, sys, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECKS = os.path.join(ROOT, 'tests/checks')
@@ -446,6 +446,40 @@ def changed_files():
     return sorted({f for f in git('diff', '-z', '--name-only', '--no-renames', base) + git('ls-files', '-z', '--others', '--exclude-standard') if f})
 
 
+def beside_base(checks, args):
+    """Runs the checks here and on origin/main at the same time, and says how often each of them failed."""
+    if subprocess.run([os.path.join(ROOT, 'tools/base'), 'core', 'tests']).returncode:
+        return 2
+    options = ['-n', str(args.repeat if args.repeat > 1 else 5), '-j', str(args.jobs), '-r', args.runtime, *(['-k', args.test] if args.test else [])]
+    whole = lambda label: re.sub(r'-\d+(?=$|-[\d.]+$)', '', label)   # the chunks of a class together, as each can have other tests there
+    names = dict.fromkeys(whole(c.label) for c in checks)
+    runs, counts = [], []
+    try:
+        for where, tree in ('here', ROOT), ('on origin/main', os.path.join(ROOT, 'build/base')):
+            log = os.path.join(tree, 'build/beside-base.log')
+            print(f'{options[1]} times {where}, see {os.path.relpath(log, ROOT)}', flush=True)
+            with open(log, 'w') as f:
+                command = [os.path.join(tree, 'tests/check.py'), *options, *names]
+                runs.append((log, subprocess.Popen(command, stdout=f, stderr=f, start_new_session=True)))
+        for log, run in runs:
+            run.wait()
+            failed, ran = collections.Counter(), collections.Counter()
+            for label, bad, all_ in re.findall(r'(?m)^(\S+) +failed (\d+) of (\d+)$', read(log)):
+                failed[whole(label)] += int(bad)
+                ran[whole(label)] += int(all_)
+            counts.append({name: f'{failed[name]} of {ran[name]}' for name in ran})
+            if not ran:
+                print(f'{os.path.relpath(log, ROOT)}: {"".join(tail(log, 1))}')
+    finally:
+        for _, run in runs:
+            run.terminate()
+            run.wait()
+    here, base = counts
+    for name in here:
+        print(f"{name:28} failed {here[name]} here, {base.get(name, 'not run')} on origin/main")
+    return runs[0][1].returncode
+
+
 def keep(check):
     """Moves what a failed check left to where no later run writes; returns the folder."""
     failures = os.path.join(FAILURES, check.unit)
@@ -487,6 +521,7 @@ def main():
     ap.add_argument('-c', '--changed', action='store_true', help='only those that the changes since origin/main can break')
     ap.add_argument('-f', '--files', type=argparse.FileType(), metavar='LIST', help='only those that a change of the files in this list can break, one on each line (- for standard input)')
     ap.add_argument('-s', '--slow', action='store_true', help='the slow ones too, on the first of several runtimes')
+    ap.add_argument('-b', '--base', action='store_true', help='count how often each fails here and on origin/main, which it builds (5 times, or --repeat)')
     ap.add_argument('--no-mac', action='store_true', help='none of those that start macOS apps')
     ap.add_argument('-l', '--list', action='store_true', help='list the checks')
     args = ap.parse_args()
@@ -516,6 +551,10 @@ def main():
     if not checks:
         print('no such check', file=sys.stderr)
         return 2
+    for ended in signal.SIGTERM, signal.SIGHUP:
+        signal.signal(ended, lambda number, _: sys.exit(128 + number))
+    if args.base:
+        return beside_base(checks, args)
     times = json.loads(read(TIMES) or '{}')
     checks.sort(key=lambda c: -times.get(c.label, c.timeout / 10))
     os.makedirs(RESULTS, exist_ok=True)
@@ -523,8 +562,6 @@ def main():
     runners = [Runner(runtime) for runtime in dict.fromkeys(args.runtime.split(','))]
     runners_of = lambda check: runners[:1] if check.has('any-runtime') or args.slow and check.slow else runners
     checks = [c.variant(c.label + (f"-{r.runtime['version']}" if len(runners_of(c)) > 1 else ''), runner=r) for c in checks for r in runners_of(c)]
-    for ended in signal.SIGTERM, signal.SIGHUP:
-        signal.signal(ended, lambda number, _: sys.exit(128 + number))
     start, results = time.monotonic(), []
     rounds = [[c.variant(f'{c.label}.{n + 1}') for c in checks] for n in range(args.repeat)] if args.repeat > 1 else [checks]
     interrupted, unfinished = None, sum(map(len, rounds))
@@ -611,6 +648,9 @@ def main():
             if 'ok' in ran:
                 for other in [other for other, r, _ in results if r == 'FAIL' and other.label.rpartition('.')[0] == c.label]:
                     record_flaky(other)
+    if failed and args.changed:
+        also = f' RUNTIME={args.runtime}' if args.runtime else ''
+        print(f'whether they fail without the change too: make check CHECK="{" ".join(dict.fromkeys(c.unit for c, _ in failed))}"{also} BASE=1')
     if left_out and (args.changed or args.files):
         print(f'left out, as they start macOS apps: make check CHECK="{" ".join(left_out)}"')
     count = lambda what: sum(r == what for _, r, _ in results)

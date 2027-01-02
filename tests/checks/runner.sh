@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # check: any-runtime
-# check: covers=tests/check.py
+# check: covers=tests/check.py,tools/base
 # tests/check.py itself, in a checkout with checks of its own and a skyroom that does nothing.
 import json, os, re, shutil, signal, subprocess, sys, time, unittest, unittest.mock
 
@@ -300,6 +300,31 @@ esac
         self.assertRegex(self.flaky(), r'\A.*  flaky\.1: exit status 1: ERROR: test_it .*; subprocess\.TimeoutExpired: Command .* timed out after 1 seconds\n\Z')
         self.check('--repeat', '2', 'broken')
         self.assertNotIn('broken', self.flaky())
+
+    def test_counts_the_failures_on_the_base_too(self):
+        with open(os.path.join(ROOT, 'tests/check.py')) as f:
+            write('tests/check.py', f.read().replace("'/tmp/skyroom-check-slots'", repr(ROOT + '/build/slots')))
+        with open(os.path.join(os.environ['ROOT'], 'tools/base')) as f:
+            write('tools/base', f.read())
+        for script in 'tests/check.py', 'tools/base':
+            os.chmod(os.path.join(ROOT, script), 0o755)
+        write('Makefile', 'core tests:\n\tmkdir -p build/bin && cp ../bin/skyroom build/bin\n')
+        write('tests/checks/two.sh', '# check: parts=classes\nexec python3 -m unittest discover -s $ROOT/tests/two "$@"\n')
+        tests = ''.join(f'    def test_{n}(self): self.assertNotEqual({n}, 8)\n' for n in range(1, 10))
+        write('tests/two/test_two.py', 'import unittest\nclass A(unittest.TestCase):\n' + tests)
+        self.commit()
+        write('tests/checks/doc-links.sh', 'exit 1\n')
+        write('tests/checks/new.sh', 'exit 0\n')
+        write('src/broken', 'changed')
+        said = self.check('--changed')[1]
+        self.assertRegex(said, r'(?m)^whether .*: make check CHECK="(broken doc-links|doc-links broken)" BASE=1\nFAILED: ')
+        write('tests/two/test_two.py', 'import unittest\nclass A(unittest.TestCase):\n    def test_new(self): pass\n' + tests)   # moves test_8 on
+        status, output = self.check('--base', '--repeat', '2', 'broken', 'doc-links', 'new', 'skipped', 'two-A-2')
+        self.assertEqual(status, 1, output)
+        self.assertEqual(sorted(re.findall(r'(?m)^(\S+) +failed (.*)$', output)),
+                         [('broken', '2 of 2 here, 2 of 2 on origin/main'), ('doc-links', '2 of 2 here, 0 of 2 on origin/main'),
+                          ('new', '0 of 2 here, not run on origin/main'), ('skipped', '0 of 0 here, 0 of 0 on origin/main'),
+                          ('two-A', '2 of 4 here, 2 of 4 on origin/main')])
 
 
 unittest.main()
