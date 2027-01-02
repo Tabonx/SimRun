@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: own-server parts=widget,activity timeout=300 slow
-# check: covers=activity:src/sim/simns/names.c,src/sim/simns/jobs.c,src/sim/shims/app/backboard/endpoint.m covers=widget:src/sim/shims/app/system/widgets.m,src/sim/shims/app/system/services.m covers=src/sim/shims/runningboardd/,src/sim/shims/linkd/,src/sim/shims/widgets/,src/sim/shims/app/springboard/
+# check: covers=activity:src/sim/simns/names.c,src/sim/simns/jobs.c,src/sim/shims/app/backboard/endpoint.m covers=widget:src/sim/shims/app/system/widgets.m,src/sim/shims/app/system/services.m covers=src/sim/shims/runningboardd/,src/sim/shims/linkd/,src/sim/shims/widgets/,src/sim/shims/app/springboard/,tests/apps/around/
 # The runtime's SpringBoard shows its Home Screen, with the app's widget and Live Activity, its Lock Screen and what is
 # pulled down over the app (docs/springboard.md). The first menu on a new device already has the sizes of the
 # widget, whose extension takes its time to start. The app can ask which widgets the user has added, also before

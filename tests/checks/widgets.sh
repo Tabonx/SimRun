@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: slow timeout=240
-# check: covers=src/sim/shims/widgets/,src/sim/shims/runningboardd/,src/sim/shims/linkd/,src/sim/shims/app/system/widgets.m
+# check: covers=src/sim/shims/widgets/,src/sim/shims/runningboardd/,src/sim/shims/linkd/,src/sim/shims/app/system/widgets.m,tests/apps/around/
 # Two profiles of an app side by side: each Home Screen has the widget of its own profile, and the extension its app's groups
 # (docs/springboard.md). Beside another app its button still works.
 set -e
