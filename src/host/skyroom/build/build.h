@@ -55,6 +55,10 @@ extern NSString *const SRRecorderName;   // skyroom's name when xcodebuild start
 int SRRecordService(int argc, char **argv);
 int SRServeBuilds(NSString *folder);     // the process that keeps the service; its standard input is the socket to accept on
 
+// ---- linker.m
+// `diagnostics` with the symbols and libraries that a linker misses or finds twice, and where, from all that it `said`.
+NSArray<NSDictionary *> *SRExplainLinker(NSArray<NSDictionary *> *diagnostics, NSString *said);
+
 // ---- command.m
 // Builds what the recording is of: `status` 0 or not, `seconds`, `diagnostics`, `failed`: what tools that failed said,
 // and `xcodebuild`: why it was needed, with its `log`.

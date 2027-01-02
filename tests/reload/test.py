@@ -501,6 +501,25 @@ def build():
     skyroom_build(app, "compile error", FAILED, r"Library.swift:\d+:\d+: error: ")
     app.edit(LIBRARY, ("books.count) + 1)", "books.count))"))
     skyroom_build(app, "compile error, corrected")
+    parts = "Sources/Parts.swift"
+    before = {file: (app.project / file).read_text() for file in (WORDS, LIBRARY, parts)}
+    gone = range(1, 8)
+    app.write(WORDS, before[WORDS] + "".join(f'\n@_silgen_name("gone{i}") func gone{i}()' for i in gone)
+              + "".join(f"\npublic func uses{i}() {{ {'gone1(); ' if i < 6 else ''}gone{i}() }}" for i in gone))
+    undefined = (r"^error: undefined symbol _gone1, referenced from:\n(    Words\.uses\d\(\) -> \(\) in Words\.o\n){3}    and 2 more\n"
+                 r"(error: undefined symbol _gone[2-5], referenced from:\n    Words\.uses\d\(\) -> \(\) in Words\.o\n){4}error: 2 more undefined symbol\(s\)\nThe build failed after [\d.]+ s")
+    skyroom_build(app, "symbols that aren't there", FAILED, undefined + r"\.$")
+    app.write("Sources/Again.swift", "")
+    skyroom_build(app, "symbols that aren't there, with xcodebuild", FAILED, undefined + " with xcodebuild")
+    app.write(WORDS, before[WORDS])
+    for file in LIBRARY, parts:
+        app.write(file, before[file] + f'\n@_cdecl("twice") public func in{Path(file).stem}() {{}}\n')
+    duplicate = r"(?m)^error: duplicate symbol _twice in:\n(?=.*Parts\.o$|.*\n.*Parts\.o$)(?=.*Kit\.o$|.*\n.*Kit\.o$)    [^/\n]\S+\n    [^/\n]\S+\nThe build failed after [\d.]+ s"
+    skyroom_build(app, "a symbol that is there twice", FAILED, duplicate)
+    for file, text in before.items():
+        app.write(file, text)
+    (app.project / "Sources/Again.swift").unlink()
+    skyroom_build(app, "symbols corrected", says="with xcodebuild")
     app.edit(LIBRARY, ("public func title", "public func another() {}\n\npublic func title"))
     with contextlib.closing(sqlite3.connect(next((app.project / "dd").rglob("build.db")), isolation_level=None)) as database:
         database.execute("BEGIN EXCLUSIVE")

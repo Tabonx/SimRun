@@ -102,7 +102,7 @@ static NSArray<NSDictionary *> *DiagnosticsIn(NSString *log) {
     diagnostic[@"column"] = part(3) ? @(part(3).integerValue) : nil;
     [found addObject:diagnostic];
   }
-  return found.array;
+  return SRExplainLinker(found.array, log);
 }
 
 // Those of xcodebuild, which says what isn't trusted but not what to do, and names a plugin only as a step that failed.
