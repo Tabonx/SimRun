@@ -6,6 +6,7 @@
 26.5,27.2 SBSystemApertureLayoutMetrics
 26.5 UIKit._UITabBarItemPlatterView
 26.5 _SBHDisplayCornerMetricsForScreenType
+26.5 _TtCC10LinkDaemon15RegistryService22MetadataProviderClient
 26.5,27.2 _UISceneHingeState
 26.5 _UISceneRegion
 26.5 _UIUserInterfaceSizeClassResolver
@@ -53,4 +54,5 @@
 26.5 submitTaskRequest:completionHandler:
 26.5,27.2 systemProvidesVerticalBarsForApplication:screenType:
 26.5 ui_eventDeferringToken
+26.5 waitForInitialIndexingWithReply:
 26.5 wallpaperControllerCoordinator
