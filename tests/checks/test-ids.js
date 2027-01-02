@@ -45,7 +45,7 @@ const empty = view('UIView', null);
 objc.send(empty, 'setAccessibilityElements:', [objc.send(objc.send('Chart', 'alloc'), 'initWithAccessibilityContainer:', empty)]);
 const menu = view('UIView', 'menu', label('Soup', null), label('Cake', null));
 objc.send(menu, 'setAccessibilityContainerType:', 2);   // a list
-show(paragraph, canvas, empty, menu, view('UIView', 'outer', view('UIView', 'inner', label('Nested', null))), view('UIView', 'around', label('Named', 'own')),
+show(view('Board', 'board'), paragraph, canvas, empty, menu, view('UIView', 'outer', view('UIView', 'inner', label('Nested', null))), view('UIView', 'around', label('Named', 'own')),
   view('UIView', 'both', label('One', null), label('Two', null)), view('UIScrollView', 'scroll', label('Row', null)), view('UIView', 'list', view('UIScrollView', null, label('Only row', null))), view('UIView', 'same', label('Wrapped', null)), label('Itself', 'same'),
   view('UIView', 'same', label('Three', null), label('Four', null)));
 for (const [i, v] of [view('UIView', 'flat'), label('Five', null), label('Six', null)].entries()) {   // as React Native flattens a <View testID>
@@ -77,6 +77,9 @@ expect((await app.getByTestId('cart').info()).frame.width).toBe(200);
 const byRef = app.ref((await app.getByTestId('both').info()).ref);
 await expect(byRef).toHaveText('One Two');
 await expect(byRef.getByText('Two')).toBeVisible();
+const sponge = await app.getByTestId('board').getByText('Sponge').info();   // made anew for each look, with the same ref
+expect((await app.getByTestId('board').getByText('Sponge').info()).ref).toBe(sponge.ref);
+await expect(app.ref(sponge.ref)).toHaveText('Sponge');
 const why = await app.getByTestId('both').tap().catch(error => error.message);
 expect(why).toMatch(/e\d+ view #both is what other elements are in: act on one of them, such as getByTestId\('both'\)\.getByRole\('text', \{ name: 'One' \}\)/);
 
