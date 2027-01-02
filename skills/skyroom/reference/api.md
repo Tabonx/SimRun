@@ -89,8 +89,7 @@ Before acting, an action waits until its element:
 
 - exists,
 - is the only match (otherwise it fails at once and lists the matches),
-- isn't behind an open menu or popover, which `app.press("Escape")` closes (behind a menu it fails after a second, unless
-  you gave a `timeout`),
+- isn't behind an open menu or popover (behind a menu it fails after a second, unless you gave a `timeout`),
 - is on screen (it scrolls the element into view, up to 3 times),
 - is enabled,
 - has stopped moving, with no page or sheet still coming in or going out,

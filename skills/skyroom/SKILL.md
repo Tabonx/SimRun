@@ -67,7 +67,7 @@ list's row has new ones once it scrolls away or the list is reloaded.
 
 - **What is indented under a line** is inside it: `app.getByRole("dialog").getByRole("button", { name: "OK" })`. Under an element of an
   iOS app only this finds it, or `app.ref("e42")`.
-- **An alert, sheet or menu** hides what is behind it. `app.press("Escape")` closes a menu or a popover.
+- **An alert, sheet or menu** hides what is behind it. `app.press("Escape")` closes a menu, a tap beside it a popover.
 - **Off screen** is no obstacle: actions scroll there. Rows that the last line counts don't exist yet.
 - **`app.snapshot({ diff: true })`** prints only what changed since the last one, for a long screen.
 

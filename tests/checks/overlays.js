@@ -138,13 +138,16 @@ await step('menu, opened by its label in a wide row, and the menu in it', async 
   await status('menu: nested');
 });
 
-await step('a tap on what is behind a menu or a popover says so, and Escape closes it', async () => {
-  for (const [name, kind, inside] of [['Menu', 'menu', 'Copy'], ['Popover', 'popover', 'Popover button']]) {
+await step('a tap on what is behind a menu or a popover says so, and what closes it', async () => {
+  for (const [name, kind, inside, how, close] of [
+    ['Menu', 'menu', 'Copy', 'app.press("Escape")', () => app.press('Escape')],
+    ['Popover', 'popover', 'Popover button', 'app.tap(x, y) beside it', () => app.tap(200, 800)],
+  ]) {
     await button(name).tap();
     expect(await app.snapshot()).toMatch(new RegExp(`^${kind}:\\n  e\\d+ `));
     const start = Date.now();
     const e = await button('Alert').tap(kind === 'menu' ? {} : { timeout: 300 }).catch(e => e);
-    expect(String(e?.message)).toMatch(new RegExp(`is e\\d+ button "Alert", behind an open ${kind}\\. app\\.press\\("Escape"\\) closes the ${kind}$`));
+    expect(String(e?.message)).toContain(` button "Alert", behind an open ${kind}. ${how} closes the ${kind}`);
     expect(Date.now() - start).toBeLessThan(10000);
     expect(String(await expect(button('Alert')).toBeVisible({ timeout: 300 }).catch(e => e))).toMatch(new RegExp(`received: e\\d+ button "Alert", behind an open ${kind}`));
     if (kind === 'menu') {
@@ -154,7 +157,7 @@ await step('a tap on what is behind a menu or a popover says so, and Escape clos
     }
     expect(String(await button('Nowhere').tap({ timeout: 300 }).catch(e => e))).toContain('no element matches');
     await expect(button(inside)).toBeVisible();
-    await app.press('Escape');
+    await close();
     await expect(button(inside)).toHaveCount(0);
     await button('Alert').tap();
     await button('Cancel').tap();
