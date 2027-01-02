@@ -221,9 +221,11 @@ accept,go,go,code,$''')
 
     def test_an_option_is_chosen_in_the_menu(self):
         self.assertEqual(self.show("<select><option value=a>Apple<option value=b>Banana</select>", """
-            await app.getByRole('button').filter({ hasText: 'Apple' }).tap();
+            const list = app.getByRole('combobox');
+            await expect(list).toHaveValue('Apple');
+            await list.tap();
             await button('Banana').tap();
-            await expect(app.getByRole('button').filter({ hasText: 'Banana' })).toBeVisible();
+            await expect(list).toHaveValue('Banana');
             return web.evaluate("document.querySelector('select').value")"""), "b")
 
 
