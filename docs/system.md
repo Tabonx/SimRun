@@ -58,7 +58,7 @@ A Simulator process can read the identifiers of the Mac: in the Simulator Mobile
 ## The life of an app
 
 - **Background:** when the app has no background task left, its process and its web views' are stopped with SIGSTOP. An app that
-  doesn't end its task after 30 s is killed, as on a device.
+  doesn't end its task after 30 s is killed, as on a device. One with the `audio` background mode goes on while it or a page of it plays.
 - Whatever needs the app resumes it first.
 - **Lock:** `isProtectedDataAvailable` turns false. Files stay readable.
 - **Quitting** runs `applicationWillTerminate`, but not in a suspended app.
