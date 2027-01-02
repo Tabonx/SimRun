@@ -358,6 +358,7 @@ check "what UI tests can't do in a macOS app" 1 "$(printf 'failed NotSupportedTe
 again=$(grep "Retrying" $work/log)
 [[ -n $again && $again != *(MinimizeWindow|Parcel)* ]] || fail "what SkyRoom refuses is made again, or nothing is: $again
 $(tail -40 $work/log)"
+grep -A12 "^Main Thread Checker" $work/log && fail "what has to be on the main thread"
 for test in ${(k)why}; do
   said=$(grep "\"NotSupportedTests/$test()\"" $work/out)
   [[ $said == *"$why[$test]"* ]] || fail "the failure of $test doesn't say: $why[$test], but $said"

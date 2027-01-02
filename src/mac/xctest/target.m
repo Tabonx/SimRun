@@ -299,14 +299,20 @@ static void WhenMenuOpens(int tries, SRReply reply) {
 // ---------------------------------------------------------------- the runner's requests
 static id gSession;   // XCTAutomationSession
 
+static void OnMain(void (^block)(void)) {
+  CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, block);   // an open menu holds up the main queue
+  CFRunLoopWakeUp(CFRunLoopGetMain());
+}
 static void Serve(NSDictionary *q, SRReply reply) {
   NSString *op = q[@"op"];
   NSError *error = nil;
   if ([op isEqual:@"matches"]) {
     [gSession fetchMatchesForQuery:q[@"query"] reply:^(id results, NSError *e) {
       NSMutableDictionary *answer = [Answer(results, e) mutableCopy];
-      answer[@"noWindow"] = NoWindow();
-      reply(answer);
+      OnMain(^{
+        answer[@"noWindow"] = NoWindow();
+        reply(answer);
+      });
     }];
   } else if ([op isEqual:@"snapshot"]) {
     id snapshot = [gSession snapshotForElement:q[@"element"] attributes:q[@"attributes"] parameters:q[@"parameters"] timeoutControls:nil error:&error];
@@ -364,10 +370,9 @@ static void Start(int fd, NSString *support) {
   id local = [[NSClassFromString(@"XCTAccessibilityFramework") alloc] initForLocalAccess];
   gSession = [[NSClassFromString(@"XCTAutomationSession") alloc] initWithAccessibilityFramework:local];
   gRunner = [[SRPeer alloc] initWithSocket:fd handler:^(NSDictionary *request, SRReply reply) {
-    CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{   // an open menu holds up the main queue
+    OnMain(^{
       Serve(request, reply);
     });
-    CFRunLoopWakeUp(CFRunLoopGetMain());
   } closed:^{
     exit(0);
   }];
