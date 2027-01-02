@@ -27,6 +27,12 @@
       [b.topAnchor constraintEqualToAnchor:l.bottomAnchor constant:20]]];
 }
 @end
+@interface Chart : UIAccessibilityElement @end   // draws its bars itself, and has none
+@implementation Chart
+- (BOOL)isAccessibilityElement { return NO; }
+- (NSInteger)accessibilityElementCount { return 0; }
+- (id)accessibilityElementAtIndex:(NSInteger)index { return @[][index]; }
+@end
 @interface SD : UIResponder <UIWindowSceneDelegate> @property (nonatomic, strong) UIWindow *window;
 @end
 @implementation SD

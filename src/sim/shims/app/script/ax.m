@@ -6,10 +6,11 @@
 // collect() walks the windows the way an AX client does: an element (isAccessibilityElement) is a leaf; containers
 // give their children through accessibilityElements / accessibilityElementAtIndex:, else their subviews; a modal view
 // (accessibilityViewIsModal) hides its siblings. Each element becomes a record:
-//   { ref, role, name, value, id, row, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, parts? }
+//   { ref, role, name, value, id, row, traits, selected, disabled, focused, frame, visible, visibleFrame, tapPoint, groups, views?, parts? }
 // ref ("e12") names the element object for as long as it lives, so refs stay the same across snapshots; groups are
-// the semantic containers it is in, outermost first: { ref, kind, name, row, frame, visibleFrame }. Frames are in screen
-// points, which are the scene points touches take.
+// the semantic containers it is in, outermost first: { ref, kind, name, id, row, frame, visibleFrame }; views are those with an
+// identifier that are no more than that, with how many of the groups are around them as their depth. Frames are in screen points,
+// which are the scene points touches take.
 #import <UIKit/UIKit.h>
 #include <dlfcn.h>
 #include <objc/message.h>
@@ -157,12 +158,33 @@ static NSDictionary *SRRect(CGRect r) {
   return @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
 }
 
+static NSString *SRIdentifierOf(id e) {
+  return ([e respondsToSelector:@selector(accessibilityIdentifier)] ? [e accessibilityIdentifier] : nil) ?: @"";
+}
+
+// What has the identifier of the container e. Flutter gives it to an object that is no element, the first one in the container.
+static id SRIdentified(id e) {
+  NSInteger n = [e isKindOfClass:UIView.class] || SRIdentifierOf(e).length ? 0 : [e accessibilityElementCount];
+  id first = n > 0 && n != NSNotFound ? [e accessibilityElementAtIndex:0] : nil;
+  return first && ![first isAccessibilityElement] && !SRChildren(first, NULL).count ? first : e;
+}
+
+static BOOL gWithViews;   // a locator asks for them: a record for each view with an identifier takes time
+static NSArray<NSDictionary *> *gViews;   // with an identifier, around what is being collected
 static NSMutableArray<NSArray *> *gContainers;   // [group, container, row], of the elements that are being collected
-static NSDictionary *SRGroup(id e, NSString *kind, NSString *name, CGRect screen) {
+static NSMutableDictionary *SRGroup(id e, NSString *kind, NSString *name, CGRect screen) {
   CGRect f = [e accessibilityFrame], seen = CGRectIntersection(f, screen);
-  NSMutableDictionary *group = [@{ @"kind": kind, @"name": name ?: @"", @"frame": SRRect(f), @"visibleFrame": SRRect(CGRectIsNull(seen) ? CGRectZero : seen) } mutableCopy];
+  NSMutableDictionary *group = [@{ @"kind": kind, @"name": name ?: @"", @"id": SRIdentifierOf(e), @"frame": SRRect(f), @"visibleFrame": SRRect(CGRectIsNull(seen) ? CGRectZero : seen) } mutableCopy];
   [gContainers addObject:@[ group, e, gRow ?: NSNull.null ]];
   return group;
+}
+
+static void SRAddView(id e, NSArray *groups, CGRect screen) {
+  if (SRIdentifierOf(e).length) {
+    NSMutableDictionary *view = SRGroup(e, @"view", nil, screen);
+    view[@"depth"] = @(groups.count);
+    gViews = [gViews ?: @[] arrayByAddingObject:view];
+  }
 }
 
 // The semantic container e is, if any.
@@ -335,7 +357,7 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
   } else if ([role isEqual:@"switch"] || [role isEqual:@"checkbox"]) {
     value = [value isEqual:@"1"] ? @"on" : [value isEqual:@"0"] ? @"off" : value;
   }
-  NSString *ident = [e respondsToSelector:@selector(accessibilityIdentifier)] ? [e accessibilityIdentifier] : nil;
+  NSString *ident = SRIdentifierOf(e);
   BOOL focused = (t & kSRTraitIsEditing) || ([e respondsToSelector:@selector(isFirstResponder)] && [e isFirstResponder]);
   CGRect f = [e accessibilityFrame], vis = CGRectIntersection(f, screen);
   BOOL visible = !CGRectIsNull(vis) && vis.size.width >= 1 && vis.size.height >= 1;
@@ -346,11 +368,17 @@ static NSDictionary *SRRecord(id e, NSArray *groups, CGRect screen) {
     p = CGPointMake(CGRectGetMidX(vis), CGRectGetMidY(vis));
   }
   NSString *ref = SRRefOf(e, gRow);
-  return @{ @"ref": ref, @"row": SRRowIn(gRow, ref), @"role": role, @"name": name, @"value": value, @"id": ident ?: @"", @"domId": SRWebDOMID(e) ?: ident ?: @"",
+  NSDictionary *record = @{ @"ref": ref, @"row": SRRowIn(gRow, ref), @"role": role, @"name": name, @"value": value, @"id": ident, @"domId": SRWebDOMID(e) ?: ident,
             @"traits": SRTraitNames(t), @"selected": @(selected),
             @"disabled": @((BOOL)((t & UIAccessibilityTraitNotEnabled) != 0)), @"focused": @(focused),
             @"frame": SRRect(f), @"visible": @(visible), @"visibleFrame": SRRect(visible ? vis : CGRectZero),
             @"tapPoint": visible ? @{ @"x": @(p.x), @"y": @(p.y) } : NSNull.null, @"groups": groups };
+  if (!gViews) {
+    return record;
+  }
+  NSMutableDictionary *within = [record mutableCopy];
+  within[@"views"] = gViews;
+  return within;
 }
 
 // e's record, with those of the other parts that can be tapped (a card and the button on it, merged).
@@ -447,9 +475,9 @@ static NSDictionary *SRNamedByRemote(NSDictionary *record, UIView *view) {
 
 // The only element in a view without one of its own goes by the view's identifier, as React Native gives it to what is around a text.
 // What scrolls and what groups elements keep theirs, as there can be more in them a moment later.
-static void SRNameAfter(UIView *view, NSArray *groups, NSMutableArray<NSDictionary *> *out, NSUInteger before) {
-  NSString *ident = [view isKindOfClass:UIView.class] ? view.accessibilityIdentifier : nil;
+static void SRNameAfter(id container, NSArray *groups, NSMutableArray<NSDictionary *> *out, NSUInteger before) {
   NSDictionary *only = out.count == before + 1 ? out.lastObject : nil;
+  NSString *ident = only ? SRIdentifierOf(SRIdentified(container)) : nil;
   if (!ident.length || [only[@"id"] length] || ![only[@"groups"] isEqual:groups]) {
     return;
   }
@@ -459,7 +487,7 @@ static void SRNameAfter(UIView *view, NSArray *groups, NSMutableArray<NSDictiona
 }
 
 static NSUInteger gScrollViews;   // that the walk has gone into
-static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *out);
+static BOOL SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *out);   // whether it contains others
 // `screen`: the part of it in which `e` can be seen
 static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out) {
   if (SRHidden(e)) {
@@ -467,20 +495,21 @@ static void SRCollect(id e, NSArray *groups, CGRect screen, NSMutableArray *out)
   }
   NSString *row = gRow;
   UIView *at = gRowAt;
+  NSArray *views = gViews;
   if ([e isKindOfClass:UIView.class]) {
     gRow = SRRowAround(e);
     gRowAt = e;
   }
   NSUInteger before = out.count, scrollViews = gScrollViews;
-  SRCollectIn(e, groups, screen, out);
-  if (gScrollViews == scrollViews) {
+  if (SRCollectIn(e, groups, screen, out) && gScrollViews == scrollViews) {
     SRNameAfter(e, groups, out, before);
   }
   gRow = row;
   gRowAt = at;
+  gViews = views;
 }
 
-static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *out) {
+static BOOL SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *out) {
   if (SRAXNeed(e) || ([e isKindOfClass:UIView.class] && SRAXNeed([e nextResponder]))) {
     gNewBundles = YES;
   }
@@ -488,7 +517,7 @@ static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *ou
     NSDictionary *record = SRNamedByRemote(SRRecordWithParts(e, groups, screen), e);
     BOOL saysNothing = [record[@"role"] isEqual:@"element"] && ![record[@"name"] length] && ![record[@"value"] length] && ![record[@"id"] length];
     [out addObjectsFromArray:saysNothing && record[@"parts"] ? record[@"parts"] : @[ record ]];   // the keyboard's dock and its keys
-    return;
+    return NO;
   }
   gScrollViews += [e isKindOfClass:UIScrollView.class];
   screen = SRSeenIn(e, screen);
@@ -502,7 +531,7 @@ static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *ou
     }
     gRow = row;
     if (elements) {
-      return;
+      return YES;
     }
   }
   if (SRIsRemoteView(e)) {
@@ -510,12 +539,15 @@ static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *ou
     for (id k in SRRemoteElements(e)) {
       SRCollect(k, groups, screen, out);
     }
-    return;
+    return YES;
   }
   // children before anything else: asked for its label or traits first, UIStepper answers without its buttons
   BOOL geometric;
   NSArray *kids = SRChildren(e, &geometric);
   NSDictionary *g = SRGroupOf(e, groups, screen);
+  if (!g && gWithViews) {
+    SRAddView(SRIdentified(e), groups, screen);
+  }
   groups = g ? [groups arrayByAddingObject:g] : groups;
   for (id k in kids) {
     if ([k isKindOfClass:UIView.class] && SRHidesSiblings(k)) {
@@ -526,17 +558,27 @@ static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *ou
     for (id k in kids) {
       SRCollect(k, groups, screen, out);
     }
-    return;
+    return YES;
   }
   // Subviews: read as VoiceOver does. A navigation bar first and tab bars and toolbars last, the rest top to bottom by
   // where the first of their elements is (so a list's section header comes before its rows).
   NSMutableArray<NSArray *> *parts = [NSMutableArray array];
-  for (id k in kids) {
+  NSMutableArray<UIView *> *before = [NSMutableArray array];   // React Native puts an empty view for a <View testID> before what is in it
+  NSArray *views = gViews;
+  for (UIView *k in kids) {
+    for (UIView *v in before) {
+      if (CGRectContainsRect(CGRectInset(v.frame, -1, -1), k.frame)) {
+        SRAddView(v, groups, screen);
+      }
+    }
     NSMutableArray *part = [NSMutableArray array];
     SRCollect(k, groups, screen, part);
     if (part.count) {
       [parts addObject:part];
+    } else if (gWithViews && !SRHidden(k) && !SRSubviews(k).count && k.accessibilityIdentifier.length) {
+      [before addObject:k];
     }
+    gViews = views;
   }
   NSUInteger depth = groups.count;
   int (^rank)(NSArray *) = ^int(NSArray *part) {   // by the first group the part is in below this container, or in a sheet there
@@ -560,6 +602,7 @@ static void SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *ou
   for (NSArray *part in parts) {
     [out addObjectsFromArray:part];
   }
+  return YES;
 }
 
 static NSArray *SRCollectWindows(NSArray<UIWindow *> *windows, CGRect screen) {
@@ -704,12 +747,13 @@ void SRInstallAXBindings(JSValue *native) {
     }
     return n;
   };
-  // collect(behind): the elements; with `behind` also those that something modal hides
-  ax[@"collect"] = ^JSValue *(BOOL behind) {
+  // collect(behind, views): the elements; with `behind` also those that something modal hides, with `views` also what views are around them
+  ax[@"collect"] = ^JSValue *(BOOL behind, BOOL views) {
     SREnsureAX();
     gBehind = behind;
+    gWithViews = views;
     NSArray *elements = SRCollectWindows(SRWindows(), SRActiveScene().coordinateSpace.bounds);
-    gBehind = NO;
+    gBehind = gWithViews = NO;
     return SRToJS(elements);
   };
   // windowHides(): whether the last collect() left something out that is behind another window
