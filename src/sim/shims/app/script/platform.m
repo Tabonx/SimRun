@@ -98,6 +98,7 @@ void SRScriptStart(void) {
   if (!SRScriptServe(SRSessionPort())) {
     return;
   }
+  SRWebTapStart();
   SRSystemOn(@"layer", ^(NSDictionary *args, SRSystemReply reply) {   // skyroom inspect --set
     reply(nil, SRInspectEdit(args));
   });

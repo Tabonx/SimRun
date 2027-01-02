@@ -72,6 +72,13 @@ static CFTimeInterval gStart;
     printf("[webtest] failure: %s\n", e.description.UTF8String);
     fflush(stdout);
 }
+- (void)webView:(WKWebView *)w runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)f
+    completionHandler:(void (^)(BOOL))answer {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:message message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"No" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) { answer(NO); }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Yes" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { answer(YES); }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w {
     printf("[webtest] web content process terminated\n");
     fflush(stdout);

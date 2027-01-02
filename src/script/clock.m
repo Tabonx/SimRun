@@ -57,6 +57,9 @@ void SRScriptAfterReal(double ms, dispatch_block_t block) {
     SRScriptAfter(ms, block);
   }
 }
+BOOL SRScriptClockKeepsPace(void) {
+  return !Clock() || Clock()->rate() == 1;
+}
 void SRScriptWhenAtRest(dispatch_block_t block) {
   if (Clock()) {
     Clock()->whenAtRest(block);
