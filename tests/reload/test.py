@@ -743,6 +743,9 @@ eval "$do"
     same("a variable that a setting refers to", says=variable("MORE"), MORE="all")
     same("an empty variable", says=variable("(MORE|PRODUCT_NAME)"), PRODUCT_NAME="")
     same("without an empty variable", says=variable("PRODUCT_NAME"))
+    said = ran([SKYROOM, "build"], do=f"for i in $(seq 1000) 1; do echo {'/folder' * 9}/$i{'/folder' * 9}/file.c:1:2: warning: {'unused ' * 9}; done")[3]
+    places = re.findall(r"/(\d+)/\S+: warning: ", said)
+    check("warnings that differ only in the middle, each once", places == [str(i) for i in range(1, 1001)], said[:2000])
     same("a script before the build fails", says=r"(?s)error: the scheme's script 'First \"one\" & . two' failed\nsaid by First.*^The build failed after [\d.]+ s\.$", fail=first)
     same("a script after the build fails", says=r"(?s)error: the scheme's script 'Third' failed\nsaid by Third.*^The build failed after [\d.]+ s\.$", fail="Third")
     same("first build, scripts after one that failed", "Always", says=FIRST_BUILD)
