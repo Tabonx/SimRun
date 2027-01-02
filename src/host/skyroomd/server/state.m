@@ -19,13 +19,19 @@ static BOOL Clone(NSString *from, NSString *to) {
   return clonefile(from.fileSystemRepresentation, to.fileSystemRepresentation, CLONE_NOFOLLOW) == 0;
 }
 
-// To the app and the programs it has started.
+// To a process and the programs it has started.
 static void Signal(pid_t pid, int signal) {
   kill(pid, signal);
   pid_t started[256];
   int count = proc_listchildpids(pid, started, sizeof started);
   for (int i = 0; i < count && i < (int)(sizeof started / sizeof *started); i++) {
     Signal(started[i], signal);
+  }
+}
+static void SignalApp(SRSession *app, int signal) {
+  Signal(app.pid, signal);
+  for (NSNumber *helper in app.helpers) {
+    Signal(helper.intValue, signal);
   }
 }
 
@@ -284,12 +290,12 @@ static NSArray<NSString *> *Called(NSString *name) {
     return [r isIn:profile of:ident] && !r.session.suspended;
   }]];
   for (SRRequest *r in running) {
-    Signal(r.pid, SIGSTOP);
+    SignalApp(r.session, SIGSTOP);
   }
   [self letGoOfPreferencesOf:ident];
   NSString *new = NewState(), *problem = Save(ident, profile, new);
   for (SRRequest *r in running) {
-    Signal(r.pid, SIGCONT);
+    SignalApp(r.session, SIGCONT);
   }
   return [self keep:new problem:problem as:name of:ident profile:profile];
 }

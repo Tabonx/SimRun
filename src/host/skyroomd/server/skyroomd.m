@@ -31,7 +31,7 @@ void SRLog(NSString *fmt, ...) {
     _runs = [SRLaunches new];
     _simns = [NSMutableDictionary dictionary];
     _templates = [[SRTemplates alloc] initWithMost:4];
-    _helperTemplates = [[SRTemplates alloc] initWithMost:8];
+    _helperTemplates = [[SRTemplates alloc] initWithMost:14];
   }
   return self;
 }

@@ -69,7 +69,7 @@ static NSString *executable_for(NSString *bundleID) {
 static pid_t spawn_extension(NSString *exe, NSString *bundleID, mach_port_t *listener) {
   SRHelper h = { .path = exe.fileSystemRepresentation, .role = SRRoleExtension, .insert = "xpcservices.dylib:app.dylib",
                  .environment = @[ [@"XPC_SERVICE_NAME=" stringByAppendingString:bundleID] ], .inNamespace = YES,
-                 .timeoutSeconds = 30, .tag = "webkit" };
+                 .timeoutSeconds = 30, .fromTemplate = YES, .tag = "webkit" };
   pid_t pid = SRSpawnHelper(&h, listener);
   if (pid > 0) {
     LOG("%s: pid %d, listener %#x", bundleID.UTF8String, pid, *listener);

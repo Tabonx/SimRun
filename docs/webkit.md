@@ -17,12 +17,13 @@ executable's entry point is `NSExtensionMain`, `main` never runs.
 
 ## SkyRoom's way
 
-- Once BrowserEngineKit is loaded, which is often late, the launchers are replaced. A launch spawns the extension's executable in
-  the app's own simns namespace, so it reaches the app's render server and the host's services.
+- Once BrowserEngineKit is loaded, which is often late, the launchers are replaced. A launch forks the extension from a template
+  ([launch.md](launch.md)), or spawns it, in the app's own simns namespace, so it reaches the app's render server and the host's
+  services.
 - In the extension `NSExtensionMain` is interposed. It makes an anonymous listener whose peers go to WebKit's
   `ExtensionEventHandler`, sends its port to a handshake name, and runs the main CFRunLoop. `dispatch_main` would never service
   WebKit's main `RunLoop`. `WKProcessExtension`'s `sharedInstance` stays nil, so `lockdownSandbox` does nothing.
-- A child that dies without `invalidate` calls the interruption handler, so the app gets `webViewWebContentProcessDidTerminate:`.
+- An extension that dies without `invalidate` calls the interruption handler, so the app gets `webViewWebContentProcessDidTerminate:`.
 - **LaunchServices' database.** The Networking process forwards lsd's database to every WebContent process, which waits up to **5
   s** for it before its first load. In the extensions `getSystemContentDatabaseObject4WebKit:` and
   `addDatabaseChangeObserver4WebKit:` hand out an empty one at once.
