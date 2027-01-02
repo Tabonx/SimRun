@@ -247,22 +247,33 @@ internal.tapAt = async (x, y, hold = 50, { what } = {}) => {
   return springBoards;
 };
 
-// A drag from (x0, y0) to (x1, y1) over `duration` ms. After a press of `hold` ms it leaves fast, before a context menu
-// opens, and arrives slowly, for what it carries to follow.
-internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 0, what) => {
-  points(x0, y0, x1, y1);
+// The steps of a drag along `way`, which is [x0, y0, x1, y1, …], each at a part of the stretch that `ease` makes of its time.
+internal.along = function* (way, steps, ease = part => part) {
+  for (let to = 2; to < way.length; to += 2) {
+    const [x0, y0, x1, y1] = way.slice(to - 2);
+    for (let i = 1; i <= steps; i++) {
+      const part = ease(i / steps);
+      yield [x0 + (x1 - x0) * part, y0 + (y1 - y0) * part];
+    }
+  }
+};
+
+// A drag through the points of `way`, over `duration` ms from each to the next. After a press of `hold` ms it leaves fast, before a
+// context menu opens, and arrives slowly, for what it carries to follow.
+internal.swipe = async (way, duration = 300, hold = 0, what) => {
+  points(...way);
+  const [x0, y0, x1, y1] = way;
   await touchable(x0, y0, y1 - y0 > Math.abs(x1 - x0));
   internal.stir();
   const steps = Math.max(2, Math.round(duration / 16));
   internal.sent(what);
   native.ui.touch(0, 1, x0, y0);
   await (hold && sleep(hold));
-  for (let i = 1; i <= steps; i++) {
+  for (const [x, y] of internal.along(way, steps, hold ? part => 1 - (1 - part) ** 3 : undefined)) {
     await sleep(duration / steps);
-    const way = hold ? 1 - (1 - i / steps) ** 3 : i / steps;
-    native.ui.touch(0, 2, x0 + (x1 - x0) * way, y0 + (y1 - y0) * way);
+    native.ui.touch(0, 2, x, y);
   }
-  native.ui.touch(0, 3, x1, y1);
+  native.ui.touch(0, 3, ...way.slice(-2));
 };
 
 // Where app.scrollTo looks for its element: points, each with the edge to go to.
@@ -311,7 +322,7 @@ internal.scrollToEnd = async (x, y, { edge = 'bottom', timeout = 10000, until, s
       if (native.ui.onWheel(...from)) {
         native.ui.scroll(x, y, edge, true);
       } else {
-        await internal.swipe(...from, x + direction[0] * by, y + direction[1] * by, 100);
+        await internal.swipe([...from, x + direction[0] * by, y + direction[1] * by], 100);
       }
       await internal.waitForIdle();
     }

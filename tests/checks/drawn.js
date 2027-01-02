@@ -17,3 +17,13 @@ await expect(app.getByText('Row 199')).toBeVisible();
 expect(await app.snapshot()).toMatch(/\(it scrolls on above, past what is listed/);
 await app.scrollToEnd({ edge: 'top' });
 await expect(app.getByRole('button', { name: 'Row 0', exact: true })).toBeVisible();
+
+// one finger, all the way
+await app.swipe(100, 600, 100, 300);
+await expect(title).toHaveText('Dragged 300 up, 0 down');
+await app.swipe(100, 600, 200, 300, 100, 500, 100, 480, { duration: 100 });
+await expect(title).toHaveText('Dragged 320 up, 200 down');
+for (const way of [[], [100, 600], [100, 600, 100], [100, 600, 100, 300, 100], [100, 600, 100, '300'], [100, 600, 100, NaN]]) {
+  const error = await app.swipe(...way).then(() => 'none', e => String(e));
+  expect(error, way.join()).toMatch(/^TypeError: .* points on the screen/);
+}

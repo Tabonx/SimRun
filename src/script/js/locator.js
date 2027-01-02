@@ -196,7 +196,7 @@ class Locator {
     if (!to?.visible) {
       throw new Error(`dragTo: ${this} and ${target} don't fit on the screen at the same time`);
     }
-    await internal.swipe(...await internal.pressPoint('dragTo', from, sourcePosition), ...pointIn(to, targetPosition), duration, hold, `${this}.dragTo(${target})`);
+    await internal.swipe([...await internal.pressPoint('dragTo', from, sourcePosition), ...pointIn(to, targetPosition)], duration, hold, `${this}.dragTo(${target})`);
     await waitForIdle();
   }
   // swipe("left"): a finger over the middle half of the element
@@ -207,7 +207,7 @@ class Locator {
     }
     const e = await this._one('swipe', { timeout, enabled: false, reach: true });
     const [x, y] = pointIn(e), dx = way[0] * e.visibleFrame.width / 4, dy = way[1] * e.visibleFrame.height / 4;
-    await internal.swipe(x - dx, y - dy, x + dx, y + dy, duration, undefined, `${this}.swipe(${show(direction)})`);
+    await internal.swipe([x - dx, y - dy, x + dx, y + dy], duration, undefined, `${this}.swipe(${show(direction)})`);
     await waitForIdle();
   }
   // fill(text): focus the text field, replace what is in it with text; a slider is set to it (slider.js)

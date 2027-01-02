@@ -101,6 +101,8 @@ await app.press('Escape');
 const at = await canvas.boundingBox();
 await app.swipe(at.x + 20, at.y + 20, at.x + 120, at.y + 30);
 await expect(did).toHaveText('drag by 100, 10');
+await app.swipe(at.x + 20, at.y + 20, at.x + 120, at.y + 30, at.x + 30, at.y + 25);
+await expect(did).toHaveText('drag by 10, 5');
 await canvas.dragTo(canvas, { sourcePosition: { x: 10, y: 10 }, targetPosition: { x: 40, y: 5 } });
 await expect(did).toHaveText('drag by 30, -5');
 await fails(() => canvas.dragTo(report, { sourcePosition: { x: 5, y: -10 } }), /is outside of what is seen of .*Canvas/);
