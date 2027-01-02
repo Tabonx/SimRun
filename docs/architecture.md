@@ -55,8 +55,8 @@ that registered it.
 A macOS app is copied, signed and spawned in its sandbox (`server/mac.m`). It is usable once it has launched and takes scripts, and
 sends no frames.
 
-An app never outlives SkyRoom, nor a `skyroom run` that waits for it. If simns dies, its apps end and the next launch starts
-another.
+An app ends with SkyRoom, and with a `skyroom run` that waits for it. Only one that was suspended when SkyRoom was killed stays, stopped
+like its web processes, until something else ends it. If simns dies, its apps end and the next launch starts another.
 
 ## Runs
 
