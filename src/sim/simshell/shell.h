@@ -14,3 +14,5 @@
 #define SR_SHELL_REGIONS        @"regions-%ld-%d-%d"   // [_UISceneRegion], by interface orientation, whether the status bar is hidden and whether the fold divides the screen
 #define SR_SHELL_INNER          @"inner-"          // before those from safeArea on: for the screen inside a phone that folds
 #define SR_SHELL_VERSION 5   // part of the cached file's name: raise it when simshell writes something else
+
+typedef NS_ENUM(NSUInteger, SRRegionType) { SRRegionExclusion = 1, SRRegionSurface, SRRegionBoundary };   // of a _UISceneRegion

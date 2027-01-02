@@ -70,7 +70,7 @@ static inline uint32_t sr_surface_checksum(IOSurfaceRef s) {
   return hash;
 }
 // SR_IN_TEXT: up to 63 bytes of text, committed (the textinput module); SR_MSG_TEXT is what the window sends.
-enum { SR_IN_TOUCH_BEGAN = 1, SR_IN_TOUCH_MOVED, SR_IN_TOUCH_ENDED, SR_IN_KEY_DOWN, SR_IN_KEY_UP, SR_IN_TEXT, SR_IN_RESIZE,
+enum { SR_IN_TOUCH_BEGAN = 1, SR_IN_TOUCH_MOVED, SR_IN_TOUCH_ENDED, SR_IN_KEY_DOWN, SR_IN_KEY_UP, SR_IN_TEXT,
        SR_IN_SCROLL,        // x,y cursor; sr_scroll_payload_t in text
        SR_IN_GESTURE,       // trackpad magnify/rotate: x,y cursor; sr_gesture_payload_t in text
        SR_IN_SMART_MAGNIFY  // trackpad two-finger double tap: x,y cursor

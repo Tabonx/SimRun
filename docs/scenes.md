@@ -34,7 +34,7 @@ app → host (FBSWorkspaceServiceClientInterface):
    display configuration of a screen that UIKit has, or UIKit makes another `UIScreen`. `persistenceIdentifier` becomes the
    session's `persistentIdentifier`. `FBSWorkspaceInitialize` returns only then, so the first pass of the run loop connects the
    scene. XCTest starts an app's tests one pass after `didFinishLaunching`, and they expect its window.
-4. Updates are diffs of the settings (`SRScenesUpdate`, `SRScenesSend`). URLs and user activities go into the transition context.
+4. Updates are diffs of the settings (`SRSendSettings`). URLs and user activities go into the transition context.
 5. The client settings' `layers` are the CAContext IDs that a host must show. The render module does.
 
 **The frame is in the display's portrait space.** Rotation is only `interfaceOrientation` and its resolver. A landscape frame

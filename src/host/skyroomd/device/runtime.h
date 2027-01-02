@@ -40,8 +40,8 @@ NS_ASSUME_NONNULL_BEGIN
 // The runtime that `spec` names: a RuntimeRoot, or an installed runtime's build ("23A343"), name ("iOS 26.0 (23A343)")
 // or version ("26.0"; the newest such build), or "iOS": the default runtime; nil if none.
 + (nullable SRRuntime *)runtimeMatching:(nullable NSString *)spec;
-// The runtime chosen in the Settings (its build version; nil = the newest installed). Takes effect the next
-// time SkyRoom starts: runtimeRoot is read once.
+// The runtime chosen in the Settings (its build version; nil = the newest installed). Takes effect when
+// SkyRoom starts or macOS has mounted or unmounted a runtime.
 @property(class, copy, nullable) NSString *preferredRuntimeBuild;
 // This process's runtime, which its shared simns and daemons run on and apps use unless they have their own:
 // SKYROOM_RUNTIME_ROOT, else the preferred runtime, else the newest installed one; nil if none.

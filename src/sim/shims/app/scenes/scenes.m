@@ -12,17 +12,15 @@
 //    send over XPC: -[FBSWorkspaceScenesClient createSceneWithIdentity:parameters:transitionContext:completion:].
 //    FrontBoardServices builds the FBSScene, calls UIApplicationSceneClientAgent -> -[UIApplication
 //    workspace:didCreateScene:...] -> UIWindowScene + scene delegate -scene:willConnectToSession:options:.
-//  * Later settings changes (resize, foreground/background, orientation) go through
-//    -[FBSWorkspaceScenesClient sceneID:updateWithSettingsDiff:transitionContext:completion:] (SRScenesUpdate()).
+//  * Later settings changes (foreground/background, orientation, posture) go through
+//    -[FBSWorkspaceScenesClient sceneID:updateWithSettingsDiff:transitionContext:completion:] (SRSendSettings()).
 //
 // What backboardd would do is in backboard/.
-// Exported API (scenes.h): SRScenesUpdate, SRScenesSend, SRScenesTerminate, SRScenesSetLayersCallback, SRScenesGetMainContextID.
 // Env: SCENES_W/SCENES_H/SCENES_SCALE (default: the display, SIMULATOR_MAINSCREEN_*), SCENES_VERBOSE, SCENES_NO_SINK.
 #import <Foundation/Foundation.h>
 #import "hook.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
-#import <objc/message.h>
 #import "app.h"
 #include "backboard/backboard.h"
 #include "scenes.h"
@@ -69,7 +67,7 @@ static BOOL gVerbose;
 - (id)displayConfiguration;
 - (id)sceneWithIdentity:(id)identity;
 - (id)clientSettings;
-- (id)layers;
+- (id<NSFastEnumeration>)layers;
 - (NSSet *)actions;
 - (UIInterfaceOrientationMask)requestedInterfaceOrientationMask;
 - (BOOL)canSendResponse;
@@ -110,6 +108,7 @@ static BOOL gVerbose;
 
 static BOOL SRSetIvarIfPresent(id obj, const char *name, id value);
 static void SRWorkspaceAsync(dispatch_block_t block);
+static void SRUpdate(dispatch_block_t done);
 
 #define SR_ORIENTATION_MODE_DYNAMIC 1     // the app says which orientations its view controllers support
 #define SR_ORIENTATION_MODE_ALWAYS_ALL 2   // it turns with the device, whatever they support
@@ -148,19 +147,6 @@ static void SRCallBlockWithNils(id blk) {
     return;
   }
   ((void (^)(id, id))blk)(nil, nil); // completion blocks here take (error) or (response, error); extra nil is harmless
-}
-
-// Integrator API: get told which CAContext IDs the scene wants displayed (FBSSceneClientSettings.layers), i.e. what a
-// host would wrap in CALayerHost(contextId). Called on the FBS workspace queue whenever the client settings change.
-static SRScenesLayersCallback gLayersCB;
-static void *gLayersCtx;
-__attribute__((visibility("default"))) void SRScenesSetLayersCallback(SRScenesLayersCallback cb, void *ctx) {
-  gLayersCB = cb;
-  gLayersCtx = ctx;
-}
-static uint32_t gMainContextID;
-__attribute__((visibility("default"))) uint32_t SRScenesGetMainContextID(void) {
-  return gMainContextID;
 }
 
 static void (^gClientSettingsHandler)(id, long);
@@ -240,7 +226,9 @@ static void SRAnswerOrientationRequests(id transitionContext) {
     }
     UIInterfaceOrientation orientation = SRResolve([action requestedInterfaceOrientationMask], UIInterfaceOrientationUnknown);
     gRequested = orientation;
-    SRScenesUpdate(gW, gH);
+    SRWorkspaceAsync(^{
+      SRUpdate(nil);
+    });
     if ([action canSendResponse]) {
       [action sendResponse:[NSClassFromString(@"BSActionResponse") response]];
     }
@@ -284,31 +272,18 @@ static void SRReportLayers(void) {
   BOOL hidden = [cs respondsToSelector:@selector(statusBarHidden)] && [cs statusBarHidden];
   if (SRResolveOrientation() != gOrientation || hidden != gStatusBarHidden) {
     gStatusBarHidden = hidden;
-    SRScenesUpdate(gW, gH);
+    SRWorkspaceAsync(^{
+      SRUpdate(nil);
+    });
   }
   SRReportClientSettings(cs);
-  id layers = [cs respondsToSelector:@selector(layers)] ? ((id (*)(id, SEL))objc_msgSend)(cs, @selector(layers)) : nil; // NSOrderedSet<FBSSceneLayer *>
-  uint32_t ids[16];
-  double lv[16];
-  size_t n = 0;
-  for (id l in layers) {
-    if (n == 16) {
-      break;
-    }
+  NSMutableArray<NSNumber *> *layers = [NSMutableArray array];
+  for (id l in [cs respondsToSelector:@selector(layers)] ? [cs layers] : nil) {   // NSOrderedSet<FBSSceneLayer *>, the lowest first
     if ([l respondsToSelector:@selector(contextID)]) {
-      ids[n] = [l contextID];
-      lv[n] = ((double (*)(id, SEL))objc_msgSend)(l, @selector(level));
-      n++;
+      [layers addObject:@([l contextID])];
     }
   }
-  uint32_t main = n ? ids[0] : 0;
-  if (main != gMainContextID) {
-    VLOG("scene layers: %zu, main CAContext id 0x%x", n, main);
-  }
-  gMainContextID = main;
-  if (gLayersCB) {
-    gLayersCB(ids, lv, n, gLayersCtx);
-  }
+  SRRenderSetLayers(layers);
 }
 
 @interface SRFakeHost : NSObject
@@ -457,7 +432,6 @@ static void SRApplySettings(id<SRMutableSceneSettings> s) {
 }
 
 static void SRScenesFill(id transitionContext, NSSet *actions);
-static void SRUpdate(dispatch_block_t done);
 // SpringBoard tells an app where the bars are on its other screen, then moves it there, and only then tells it that the fold
 // divides the screen.
 static void SRFollowPosture(dispatch_block_t done) {
@@ -562,16 +536,6 @@ static void SRUpdate(dispatch_block_t done) {   // on the workspace queue
   });
   VLOG("updateScene %gx%g orient=%ld", gW, gH, (long)gOrientation);
   SRReportClientSettings(SRClientSettings());
-}
-
-// Public helper for the integrator: change the scene's size and apply the settings (call on any thread).
-__attribute__((visibility("default")))
-void SRScenesUpdate(CGFloat w, CGFloat h) {
-  SRWorkspaceAsync(^{
-    gW = w;
-    gH = h;
-    SRUpdate(nil);
-  });
 }
 
 void SRScenesSend(BOOL foreground, NSSet *actions, dispatch_block_t done) {

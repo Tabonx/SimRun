@@ -7,7 +7,6 @@
 #include <pthread.h>
 #include "backboard/backboard.h"
 #include "protocol.h"
-#include "scenes/scenes.h"
 #include "textinput/textinput.h"
 
 BOOL gHIDVerbose;
@@ -61,13 +60,6 @@ static void SRHIDHandleInput(const sr_input_msg_t *m) {
     case SR_IN_SMART_MAGNIFY:
       SRHIDDoubleTap(m->x, m->y);
       break;
-    case SR_IN_RESIZE: {
-      // resize the scene to the host view size in points
-      if (m->x > 0 && m->y > 0) {
-        SRScenesUpdate(m->x, m->y);
-      }
-      break;
-    }
     default:
       VLOG("unknown input kind %u", m->kind);
   }
