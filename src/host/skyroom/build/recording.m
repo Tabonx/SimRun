@@ -255,10 +255,16 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
   NSMutableDictionary<NSString *, NSString *> *variables = [NSProcessInfo.processInfo.environment mutableCopy];
   [variables removeObjectsForKeys:@[
     @"_", @"SHLVL", @"OLDPWD", @"TERM_SESSION_ID", @"ITERM_SESSION_ID", @"WEZTERM_PANE", @"KITTY_WINDOW_ID", @"WINDOWID", @"TMUX", @"TMUX_PANE", @"STY",
-    @"SECURITYSESSIONID", @"SSH_TTY", @"SSH_CLIENT", @"SSH_CONNECTION", @"XPC_SERVICE_NAME", @"__CFBundleIdentifier",
-    @"CLAUDE_CODE_SESSION_ID", @"CLAUDE_CODE_TASK_LIST_ID", @"CLAUDE_CODE_CHILD_NOTES_DIR", @"CLAUDE_CODE_MESSAGING_SOCKET", @"CLAUDE_CODE_MESSAGING_TOKEN", @"CLAUDE_PID",
-    @"CODEX_THREAD_ID", @"T3CODE_THREAD_ID", @"T3CODE_CLAUDE_CLI", @"VSCODE_IPC_HOOK_CLI"
+    @"SECURITYSESSIONID", @"SSH_TTY", @"SSH_CLIENT", @"SSH_CONNECTION", @"XPC_SERVICE_NAME", @"__CFBundleIdentifier", @"VSCODE_IPC_HOOK_CLI",
+    @"CLAUDE_PID", @"CLAUDE_EFFORT"
   ]];
+  for (NSString *name in variables.allKeys) {
+    for (NSString *agent in @[ @"ANTIGRAVITY_", @"CLAUDE_CODE_", @"CODEX_", @"OPENCODE_", @"T3CODE_", @"T3_ACP_" ]) {
+      if ([name hasPrefix:agent]) {
+        [variables removeObjectForKey:name];
+      }
+    }
+  }
   return variables;
 }
 

@@ -740,6 +740,7 @@ eval "$do"
     same("without variables that are settings too", says=variable("(CONFIGURATION|SCHEME_NAME|LABEL)"), LABEL="b")
     same("without a variable that isn't a setting", says=variable("LABEL"))
     same("another terminal", TERM_SESSION_ID="2")
+    same("another command of an agent", CODEX_TOOL_CALL_ID="2", ANTIGRAVITY_SOURCE_METADATA="2", OPENCODE_SESSION_ID="2")
     same("a variable that a setting refers to", says=variable("MORE"), MORE="all")
     same("an empty variable", says=variable("(MORE|PRODUCT_NAME)"), PRODUCT_NAME="")
     same("without an empty variable", says=variable("PRODUCT_NAME"))
