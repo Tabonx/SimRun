@@ -185,7 +185,7 @@ with `sleep`: `await expect.poll(() => app.getByRole("row").count()).toBeGreater
 | `app.scrollTo(locator, { edge })` | Scrolls until the element is on screen, also a row of a long list that doesn't exist yet. |
 | `app.swipe(x0, y0, x1, y1, { duration = 300 })` | A one-finger drag. Drag upwards to scroll down. More points, `x2, y2, …`, lead the finger on without lifting it: to pull a list and let it back, or to draw. `duration` is from each point to the next. |
 | `app.scrollToEnd({ edge = "bottom", timeout = 10000 })` | Scrolls what is in the middle of the screen to its end, with all that loads on the way. `edge` can be `"top"`, `"left"` or `"right"`. Returns false if it still moves away or loads by then; a request that has run for 10 s no longer counts as loading. |
-| `{ settle: false }` for a touch | Returns when the finger is up, without waiting for the UI: to tap while a list still scrolls, `sleep(ms)` in between. |
+| `{ settle: false }` for a touch | Returns when the finger is up, without waiting for the UI: to tap while a list still scrolls, `sleep(ms)` in between, or for a double tap, twice `app.tap(x, y, { settle: false })`. |
 | `app.type(text)` | Types into whatever text input has keyboard focus. |
 | `app.press(key)` | Presses a key on whatever has keyboard focus. |
 | `await app.set({ appearance: "dark" })` | Switches what `skyroom set` does; `"default"` undoes one. Returns a sentence if the app doesn't turn to the `orientation`. `locale` and `layout-direction` start the app again, which ends the script, so make them a call of their own. |

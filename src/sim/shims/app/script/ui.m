@@ -283,7 +283,7 @@ void SRInstallUIBindings(JSValue *native) {
     return SRTransitioning() || SRScenesChanging() || SRRenderMoves() || SRStatusBarSettling() || SRPagesAct() || (SRSpringBoardIsShown() && SRSpringBoardTransitioning(YES));
   };
   ui[@"handlingInput"] = ^BOOL(void) {
-    return SRHIDHoldsTouches() || SRKeyboardWorks();
+    return SRHIDHoldsTouches() || SRKeyboardWorks() || SRWebTaps();
   };
   // dropsTouch(x, y, pulls): an animation of the view there keeps it, and what is in it, from getting a touch (axtap.m).
   // Not one for SpringBoard, which opens the Notification Center and the Control Center over any app, for a finger that

@@ -62,6 +62,7 @@ void SRScriptHolds(id what, BOOL down);
 void SRScriptAfter(double ms, dispatch_block_t block);
 void SRScriptAfterReal(double ms, dispatch_block_t block);   // of the Mac's time: what comes from other processes takes that
 void SRScriptWhenAtRest(dispatch_block_t block);
+BOOL SRScriptClockKeepsPace(void);   // the app's time passes like the Mac's, but for what a clock skips
 // On a manual clock: lets the app's other threads finish what a touch or a key has set off, UIKit's event thread first
 // of all, before the main thread goes on. Which of them is faster differs from run to run.
 void SRScriptSettle(void);
