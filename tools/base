@@ -1,0 +1,11 @@
+#!/bin/zsh
+# Puts origin/main as last fetched into build/base, where what was built before stays, and makes the goals there.
+# Usage: tools/base [<goal of make>...]
+root=${0:A:h:h} tree=${0:A:h:h}/build/base
+mkdir -p $tree
+zmodload zsh/system
+: >> $tree.lock
+until zsystem flock -t 1 $tree.lock; do :; done   # so that Ctrl-C ends the wait
+GIT_INDEX_FILE=$tree.index git --git-dir=$(git -C $root rev-parse --absolute-git-dir) --work-tree=$tree -C $tree read-tree --reset -u origin/main || exit
+git -C $root log -1 --format='base: %h %s' origin/main
+(( ! $# )) || env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make -C $tree -j$(sysctl -n hw.ncpu) "$@"

@@ -10,6 +10,7 @@ make check MAC=0                            # none of those that start macOS app
 make check RUNTIME=27.2,26.5                # on other installed iOS runtimes (a version or build), side by side
 make check JOBS=2                           # at most this many at a time
 make check CHECK=home REPEAT=10             # ten times in a row, to tell a flaky check from a broken one
+make check CHECK=home BASE=1                # how often it fails here and on origin/main: five times on each, or REPEAT
 make check CHECK=system TEST=test_fill      # only the tests with this in their name, of a check made of Python tests
 tests/check.py -l                           # list them; the script takes the same options without building
 ```
