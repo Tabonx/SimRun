@@ -2,12 +2,13 @@
 """Checks skyroom reload on two Xcode projects, Solo (one module) and Duo (an app and a Swift package, which it links once
 into itself and once as a framework) for iOS and macOS, and on SUI, which swiftc builds.
 
-Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [mac] [build] [rebuild]     builds them in build/reload, runs them in tools/sandbox, headless
+Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [mac] [build] [scripts] [rebuild]     builds them in build/reload, runs them in tools/sandbox, headless
 """
 import hashlib
 import os
 import plistlib
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -16,6 +17,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from xml.sax.saxutils import quoteattr
 
 ROOT = Path(__file__).resolve().parents[2]
 SKYROOM = "skyroom" if "CHECKS" in os.environ else ROOT / "tools/sandbox"   # tests/check.py has a server of its own
@@ -433,6 +435,23 @@ FIRST_BUILD = "with xcodebuild, for it hasn't been built with skyroom yet"
 LIBRARY, MOTTO, WORDS = "Kit/Sources/Kit/Library.swift", "Kit/Sources/Kit/Motto.txt", "Kit/Sources/Words/Words.swift"
 
 
+def aggregate(folder, script="", directory="", settings=""):
+    """A project with one target, All, which only runs a script."""
+    configuration = {"isa": "XCBuildConfiguration", "name": "Debug", "buildSettings": {}}
+    objects = {
+        "P": {"isa": "PBXProject", "projectDirPath": directory, "mainGroup": "G", "buildConfigurationList": "L", "targets": ["T"]},
+        "G": {"isa": "PBXGroup", "children": ["F"] if settings else [], "sourceTree": "<group>"},
+        "F": {"isa": "PBXFileReference", "path": settings, "sourceTree": "<group>", "lastKnownFileType": "text.xcconfig"},
+        "L": {"isa": "XCConfigurationList", "buildConfigurations": ["C"]}, "C": configuration | ({"baseConfigurationReference": "F"} if settings else {}),
+        "T": {"isa": "PBXAggregateTarget", "name": "All", "buildPhases": ["S"] if script else [], "dependencies": [], "buildConfigurationList": "M"},
+        "S": {"isa": "PBXShellScriptBuildPhase", "shellPath": "/bin/sh", "shellScript": script, "files": [], "inputPaths": [], "outputPaths": []},
+        "M": {"isa": "XCConfigurationList", "buildConfigurations": ["D"]}, "D": configuration,
+    }
+    project = folder / f"{folder.name}.xcodeproj"
+    project.mkdir(parents=True, exist_ok=True)
+    (project / "project.pbxproj").write_bytes(plistlib.dumps({"archiveVersion": "1", "objectVersion": "56", "rootObject": "P", "objects": objects}))
+
+
 def build():
     """skyroom build, against xcodebuild in the same build folder."""
     app = App("Duo")
@@ -546,30 +565,112 @@ let package = Package(name: "Flat", platforms: [.macOS(.v15)], targets: [
     skyroom_build(app, "without its build folder", says="with xcodebuild, for the build folder is new", folder="Flat")
 
     empty = app.project / "Empty"
-    (empty / "Empty.xcodeproj").mkdir(parents=True)
-    settings = {"isa": "XCBuildConfiguration", "name": "Debug", "buildSettings": {}}
-    objects = {
-        "P": {"isa": "PBXProject", "projectDirPath": "Gone", "mainGroup": "G", "buildConfigurationList": "L", "targets": ["T"]},
-        "G": {"isa": "PBXGroup", "children": [], "sourceTree": "<group>"},
-        "L": {"isa": "XCConfigurationList", "buildConfigurations": ["C"]}, "C": settings,
-        "T": {"isa": "PBXAggregateTarget", "name": "All", "buildPhases": [], "dependencies": [], "buildConfigurationList": "M"},
-        "M": {"isa": "XCConfigurationList", "buildConfigurations": ["D"]}, "D": settings,
-    }
-
-    def write_project():
-        (empty / "Empty.xcodeproj/project.pbxproj").write_bytes(plistlib.dumps({"archiveVersion": "1", "objectVersion": "56", "rootObject": "P", "objects": objects}))
-
-    write_project()
+    aggregate(empty, directory="Gone")
     arguments = ["build", "-scheme", "All", "-derivedDataPath", str(app.project / "empty-build")]
     skyroom_build(app, "project whose folder is gone", says=FIRST_BUILD, arguments=arguments, folder="Empty")
-    objects["P"]["projectDirPath"] = ""
-    objects["T"]["buildPhases"] = ["S"]
-    objects["S"] = {"isa": "PBXShellScriptBuildPhase", "shellPath": "/bin/sh", "shellScript": 'touch "$PROJECT_FILE_PATH/project.pbxproj"', "files": [], "inputPaths": [], "outputPaths": []}
-    write_project()
+    aggregate(empty, 'touch "$PROJECT_FILE_PATH/project.pbxproj"')
     forget(empty)
     skyroom_build(app, "project that its build changes, first build", says=FIRST_BUILD, arguments=arguments, folder="Empty")
     skyroom_build(app, "project that its build changes", says="with xcodebuild, for project.pbxproj changed during the last build", folder="Empty")
     forget(app.project)
+
+
+def scripts():
+    """The scripts that a scheme runs before and after a build: which, in what order, with what environment and with what effect when one
+    fails, each time as xcodebuild does with the same project."""
+    project, out = WORK / "Scripts", WORK / "ran"
+    forget(project)
+    shutil.rmtree(project, ignore_errors=True)
+    aggregate(project, 'test ! -e "$SRCROOT/broken"', settings="Base.xcconfig")
+    (project / "Base.xcconfig").write_text('#include? "Flavor.xcconfig"\nGREETING = Hello, Zoë $(MORE:default=you)\n')
+    (project / "Flavor.xcconfig").write_text("FLAVOR = one\n")
+    schemes = project / "Scripts.xcodeproj/xcshareddata/xcschemes"
+    schemes.mkdir(parents=True)
+    reference = '<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="T" BuildableName="All" BlueprintName="All" ReferencedContainer="container:Scripts.xcodeproj"/>'
+    nested = f"xcodebuild -project '{project}/Scripts.xcodeproj' -target All SYMROOT='{WORK}/nested' OBJROOT='{WORK}/nested'"
+    controls = WORK / "controls"
+    script = f""". '{controls}'
+echo "$SCHEME_ACTION_NAME ${{ZSH_VERSION:+zsh }}$FLAVOR" >> '{out}/order'
+env -0 > "{out}/$SCHEME_ACTION_NAME"
+echo "said by $SCHEME_ACTION_NAME"
+[ "$fail" != "$SCHEME_ACTION_NAME" ] || exit 1
+eval "$do"
+"""
+
+    def action(title, shell="/bin/sh", settings=True):
+        return ('<ExecutionAction ActionType="Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">'
+                f"<ActionContent title={quoteattr(title)} shellToInvoke={quoteattr(shell)} scriptText={quoteattr(script)}>"
+                f"{f'<EnvironmentBuildable>{reference}</EnvironmentBuildable>' if settings else ''}</ActionContent></ExecutionAction>")
+
+    def write_scheme(name, *attributes):
+        (schemes / f"{name}.xcscheme").write_text(f"""<Scheme version="1.7"><BuildAction {' '.join(attributes)}>
+<PreActions>{action('First "one" & \\ two')}{action("Second", "/bin/zsh", settings=False)}</PreActions><PostActions>{action("Third")}{action("Fourth")}</PostActions>
+<BuildActionEntries><BuildActionEntry buildForRunning="YES">{reference}</BuildActionEntry></BuildActionEntries></BuildAction></Scheme>""")
+
+    def ran(command, variables={}, fail="", do=""):
+        """The exit status, the order, and the environment of each script. They run `do`, and `fail` fails."""
+        controls.write_text(f"fail={shlex.quote(fail)}\ndo={shlex.quote(do)}\n")
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir()
+        result = subprocess.run(command, cwd=project, capture_output=True, text=True, timeout=120, env=os.environ | {"ODD": 'a "b" \\\\ \'c\nd$e\\', "CONTROL": "".join(map(chr, range(1, 32))) + "\x7fé\\a"} | variables)
+        order = (out / "order").read_text().splitlines() if (out / "order").exists() else []
+        environments = {}
+        for file in out.iterdir():
+            entries = (entry.partition("=") for entry in file.read_text().split("\0") if file.name != "order")
+            environments[file.name] = {name: list(dict.fromkeys(value.split(":"))) if name == "PATH" else value   # tools/sandbox adds folders again
+                                       for name, _, value in entries if not re.match(r"SKYROOM|LLVM_PROFILE_FILE|_$", name)}
+        return result.returncode != 0, order, environments, result.stdout + result.stderr
+
+    def same(what, scheme="Scripts", says=r"^Built in [\d.]+ s\.$", fail="", do="", **variables):
+        arguments = ["build", "-scheme", scheme, "-derivedDataPath", str(WORK / "scripts-build")]
+        failed, order, environments, said = ran([SKYROOM, "build", *arguments], variables, fail, do)
+        check(f"{what}: says", re.search(says, said, re.M) is not None, f"wanted /{says}/\n{said}")
+        expected = ran(["xcodebuild", *arguments], variables, fail, do)
+        check(f"{what}: as xcodebuild", (failed, order) == expected[:2], f"failed: {failed}, ran: {order}\nxcodebuild: {expected[:2]}\n{said}")
+        recorder = {"SWBBUILDSERVICE_PATH", "SWIFT_DETERMINISTIC_HASHING"} if "with xcodebuild" in said else set()
+        different = [f"{title}: {name} is {mine.get(name)!r}, with xcodebuild {theirs.get(name)!r}" for title, theirs in expected[2].items()
+                     for mine in [environments.get(title, {})] for name in sorted({*mine, *theirs} - recorder) if mine.get(name) != theirs.get(name)]
+        check(f"{what}: the same environment", not different, "\n".join(different))
+
+    write_scheme("Scripts")
+    write_scheme("Always", 'runPostActionsOnFailure="YES"')
+    variable = "with xcodebuild, for the variable {} has another value".format
+    first = 'First "one" & \\ two'
+    same("first build", says=FIRST_BUILD, CONFIGURATION="Debug", SCHEME_NAME="Scripts", LABEL="a", do=nested)
+    same("without variables that are settings too", says=variable("(CONFIGURATION|SCHEME_NAME|LABEL)"), LABEL="b")
+    same("without a variable that isn't a setting", says=variable("LABEL"))
+    same("another terminal", TERM_SESSION_ID="2")
+    same("a variable that a setting refers to", says=variable("MORE"), MORE="all")
+    same("an empty variable", says=variable("(MORE|PRODUCT_NAME)"), PRODUCT_NAME="")
+    same("without an empty variable", says=variable("PRODUCT_NAME"))
+    same("a script before the build fails", says=r"(?s)error: the scheme's script 'First \"one\" & . two' failed\nsaid by First.*^The build failed after [\d.]+ s\.$", fail=first)
+    same("a script after the build fails", says=r"(?s)error: the scheme's script 'Third' failed\nsaid by Third.*^The build failed after [\d.]+ s\.$", fail="Third")
+    same("first build, scripts after one that failed", "Always", says=FIRST_BUILD)
+    (project / "broken").touch()
+    same("the build fails", says=r"^The build failed after [\d.]+ s\.$")
+    same("the build fails, scripts after it all the same", "Always", says=r"^The build failed after [\d.]+ s\.$")
+    (project / "broken").unlink()
+    (project / "Flavor.xcconfig").write_text("FLAVOR = two\nLABEL = c\n")
+    same("another setting", says="with xcodebuild, for (Flavor.xcconfig changed|the variable LABEL has)", LABEL="c")
+    same("a variable that is a setting now", says=variable("LABEL"), LABEL="d")
+    same("without a variable that is a setting now", says=variable("LABEL"))
+    once, each = f"[ -e '{schemes}/Extra.xcscheme' ] || touch '{schemes}/Extra.xcscheme'", f"uuidgen > '{schemes}/Extra.xcscheme'"
+    said = ran([SKYROOM, "build"], do=once)[3]
+    check("a script changes the project: says", "with xcodebuild, for Extra.xcscheme is new" in said, said)
+    same("a script that changed the project")
+    said = ran([SKYROOM, "build"], do=each)[3]
+    check("a script changes the project each time: says", "with xcodebuild, for Extra.xcscheme changed" in said, said)
+    same("a script that changes the project each time", says="with xcodebuild, for Extra.xcscheme changed during the last build", do=each)
+    (project / "broken").touch()
+    same("a script that changed the project, and a build that fails", says="with xcodebuild, for Extra.xcscheme changed during the last build")
+    (project / "broken").unlink()
+    same("a script that hasn't run", says="with xcodebuild, for a script of the scheme hasn't run yet")
+    same("all scripts again")
+    scheme = schemes / "Scripts.xcscheme"
+    scheme.write_text(scheme.read_text().replace("</PreActions>", '<ExecutionAction ActionType="Mail"><ActionContent title="Mail"/></ExecutionAction></PreActions>'))
+    said = [ran([SKYROOM, "build"])[3] for _ in range(2)][1]
+    check("an action that isn't a script: says", "with xcodebuild, for the scheme does more than run scripts before or after a build" in said, said)
+    forget(project)
 
 
 def rebuild():
@@ -638,7 +739,7 @@ def rebuild():
 
 
 def main():
-    tests = {"solo": solo, "views": views, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "mac": mac, "build": build, "rebuild": rebuild}
+    tests = {"solo": solo, "views": views, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "mac": mac, "build": build, "scripts": scripts, "rebuild": rebuild}
     WORK.mkdir(parents=True, exist_ok=True)
     try:
         for name in sys.argv[1:] or tests:

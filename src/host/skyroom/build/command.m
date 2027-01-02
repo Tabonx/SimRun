@@ -87,12 +87,6 @@ static void EndBuilder(SRRecording *recording) {
 }
 
 // ---------------------------------------------------------------- xcodebuild
-static pid_t gChild;
-
-static void PassOn(int signal) {
-  kill(gChild, signal);
-}
-
 static NSArray<NSDictionary *> *DiagnosticsIn(NSString *log) {
   NSMutableOrderedSet<NSDictionary *> *found = [NSMutableOrderedSet orderedSet];
   NSRegularExpression *line = [NSRegularExpression regularExpressionWithPattern:@"^(?:(/.*?):(?:(\\d+):(?:(\\d+):)?)? |(?:xcodebuild|ld|clang|clang\\+\\+): )?(error|warning): (.*)$"
@@ -120,33 +114,11 @@ static NSDictionary *RunXcodebuild(SRRecording *recording) {
   NSDate *started = NSDate.date;
   NSMutableArray<NSString *> *command = [NSMutableArray arrayWithObject:@"/usr/bin/xcodebuild"];
   [command addObjectsFromArray:recording.arguments];
-  char *argv[command.count + 1];
-  for (NSUInteger i = 0; i < command.count; i++) {
-    argv[i] = strdup(command[i].UTF8String);
-  }
-  argv[command.count] = NULL;
-  setenv("SWBBUILDSERVICE_PATH", recorder.fileSystemRepresentation, 1);
-  setenv("SWIFT_DETERMINISTIC_HASHING", "1", 1);   // else xcodebuild orders the project's files in another way each time and plans again
-  posix_spawn_file_actions_t files;
-  posix_spawn_file_actions_init(&files);
-  posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0);
-  posix_spawn_file_actions_addopen(&files, 1, log.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-  posix_spawn_file_actions_adddup2(&files, 1, 2);
-  extern char **environ;
-  int status = 1, failed = posix_spawn_file_actions_addchdir_np(&files, recording.directory.fileSystemRepresentation);
-  if (!failed) {
-    failed = posix_spawn(&gChild, argv[0], &files, NULL, argv, environ);
-  }
-  posix_spawn_file_actions_destroy(&files);
-  if (!failed) {
-    signal(SIGINT, PassOn);
-    signal(SIGTERM, PassOn);
-    while (waitpid(gChild, &status, 0) < 0 && errno == EINTR) {
-    }
-    signal(SIGINT, SIG_DFL);
-    signal(SIGTERM, SIG_DFL);
-  }
-  unsetenv("SWBBUILDSERVICE_PATH");
+  [command removeObject:@"-quiet"];   // only errors and warnings are printed anyway, and the log tells how scripts ran
+  NSMutableDictionary<NSString *, NSString *> *environment = [NSProcessInfo.processInfo.environment mutableCopy];
+  environment[@"SWBBUILDSERVICE_PATH"] = recorder;
+  environment[@"SWIFT_DETERMINISTIC_HASHING"] = @"1";   // else xcodebuild orders the project's files in another way each time and plans again
+  int status = SRRunLogged(command, recording.directory, environment, log);
   BOOL lacksTestRun = status && [recording.arguments containsObject:@"build-for-testing"];   // xcodebuild itself writes it, at the end
   if (!lacksTestRun) {
     [recording finishSince:started];
@@ -159,14 +131,49 @@ static NSDictionary *RunXcodebuild(SRRecording *recording) {
 }
 
 // ---------------------------------------------------------------- the command
+// Those of the scheme that run `when`, all of them even if one fails. NO if one did. Adds what they said.
+static BOOL RunScripts(SRRecording *recording, NSArray<NSString *> *when, BOOL failed, NSMutableArray<NSDictionary *> *diagnostics) {
+  NSString *log = [recording.folder stringByAppendingPathComponent:@"script.log"];
+  BOOL ok = YES;
+  for (NSDictionary *script in recording.scripts) {
+    if (![when containsObject:script[@"when"]] || SRStopped) {
+      continue;
+    }
+    int status = SRRunScript(script, failed, log);
+    NSArray<NSDictionary *> *said = DiagnosticsIn([NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil] ?: @"");
+    [diagnostics addObjectsFromArray:said];
+    if (status) {
+      ok = NO;
+      NSArray<NSString *> *why = [[said valueForKey:@"kind"] containsObject:@"error"] ? @[] : LogTail(log, 30, NULL);
+      NSString *message = [NSString stringWithFormat:@"the scheme's script '%@' failed", script[@"title"]];
+      [diagnostics addObject:@{ @"kind" : @"error", @"message" : [[@[ message ] arrayByAddingObjectsFromArray:why] componentsJoinedByString:@"\n"] }];
+    }
+  }
+  return ok && !SRStopped;
+}
+
 NSDictionary *SRBuild(SRRecording *recording) {
   NSDate *began = NSDate.date;
+  SRStopped = 0;
   int lock = open([recording.folder stringByAppendingPathComponent:@"lock"].fileSystemRepresentation, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
   flock(lock, LOCK_EX);
   recording = [SRRecording recordingOf:recording.arguments in:recording.directory];   // another one may have built while we waited
   NSString *reason = recording.outdated;
-  NSDictionary *result = reason ? nil : AskBuilder(recording);
-  reason = reason ?: result[@"problem"];
+  NSMutableArray<NSDictionary *> *said = [NSMutableArray array];
+  NSDictionary *result = nil;
+  if (!reason && !RunScripts(recording, @[ @"before" ], NO, said)) {
+    result = @{ @"status" : @1, @"diagnostics" : @[], @"failed" : @[] };
+  } else if (!reason && recording.scripts.count) {
+    reason = recording.outdated;
+  }
+  if (!reason && !result) {
+    result = AskBuilder(recording);
+    reason = result[@"problem"];
+    BOOL failed = [result[@"status"] intValue] != 0;
+    if (!reason && !RunScripts(recording, failed ? @[ @"always" ] : @[ @"after", @"always" ], failed, said)) {
+      result = @{ @"status" : @1, @"diagnostics" : result[@"diagnostics"], @"failed" : result[@"failed"] };
+    }
+  }
   if (reason) {
     EndBuilder(recording);
     result = RunXcodebuild(recording);
@@ -185,6 +192,7 @@ NSDictionary *SRBuild(SRRecording *recording) {
   NSMutableDictionary *answer = [result mutableCopy];
   answer[@"seconds"] = @(-began.timeIntervalSinceNow);
   answer[@"xcodebuild"] = reason;
+  answer[@"diagnostics"] = reason ? result[@"diagnostics"] : [result[@"diagnostics"] arrayByAddingObjectsFromArray:said];
   return answer;
 }
 

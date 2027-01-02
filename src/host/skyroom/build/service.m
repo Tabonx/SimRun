@@ -211,6 +211,10 @@ int SRRecordService(int argc, char **argv) {
   pid_t service;
   int input, output;
   unsetenv("SWBBUILDSERVICE_PATH");
+  if (getenv("SCHEME_ACTION_NAME")) {   // of an xcodebuild that a script of the scheme runs
+    execv(SRServicePath().fileSystemRepresentation, argv);
+    return 1;
+  }
   if (!Start(SRServicePath(), argv, &service, &input, &output)) {
     return 1;
   }
