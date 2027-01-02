@@ -549,6 +549,17 @@ static void WithElement(id element, void (^use)(id session, id element, NSError 
   });
 }
 static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *));
+// testmanagerd gives attributes as plain text. By the attributes of an AXAttributedString XCTest tells a placeholder from a value, and has
+// none for an empty field.
+static NSDictionary *Plain(NSDictionary *attributes) {
+  NSMutableDictionary *plain = [attributes mutableCopy];
+  for (id attribute in attributes) {
+    if ([attributes[attribute] isKindOfClass:NSClassFromString(@"AXAttributedString")]) {
+      plain[attribute] = [NSString stringWithString:attributes[attribute]];
+    }
+  }
+  return plain;
+}
 static void Attributes(id element, NSArray *attributes, void (^reply)(id, NSError *)) {
   if (TARGET_OS_OSX) {
     Ask([element processIdentifier], @{ @"op": @"attributes", @"element": element, @"attributes": attributes }, reply);
@@ -556,7 +567,7 @@ static void Attributes(id element, NSArray *attributes, void (^reply)(id, NSErro
   }
   WithElement(element, ^(id session, id target, NSError *error) {
     NSError *problem = error;
-    reply(error ? nil : [session attributesForElement:target attributes:attributes error:&problem], problem);
+    reply(error ? nil : Plain([session attributesForElement:target attributes:attributes error:&problem]), problem);
   });
 }
 static NSError *AXError(int e) {
