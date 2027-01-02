@@ -39,11 +39,19 @@ skyroom state delete SUI kept -p other 2> $TMP/err && fail "deleted the state of
 skyroom state delete SUI kept -p again > /dev/null || fail "delete the state of a profile"
 data=$SKYROOM_DATA/Containers/Data
 for p in many-1 many-2 many-3; do start $p; skyroom quit SUI -p $p; done
+read_only=$data/Profiles/dev.cyan.sui/many-1/Documents/read-only outside=$TMP/outside
+mkdir -p $read_only/closed $outside; touch $read_only/file $read_only/closed/file $outside/file
+ln -s $outside $read_only/link; ln $outside/file $read_only/same-file
+chmod 444 $outside/file; chmod 000 $read_only/closed; chmod 555 $read_only $outside
 chflags uchg $data/Profiles/dev.cyan.sui/many-2
 skyroom profiles delete SUI 'many-*' 2> $TMP/err && fail "said it deleted all of them"
 chflags nouchg $data/Profiles/dev.cyan.sui/many-2
 [[ $(grep -o "many-." $TMP/err | sort -u) == many-2 && $(profiles) != *many-[13]* ]] || { cat $TMP/err; fail "one that can't be deleted keeps others: $(profiles)"; }
 skyroom profiles delete SUI many-2 || fail "delete it later"
+for i in {1..50}; do [[ -n $(ls -A $trash) ]] || break; sleep 0.1; done
+[[ -z $(ls -A $trash) ]] || fail "left in the trash: $(find $trash)"
+[[ $(stat -f %Lp $outside $outside/file) == $'555\n444' ]] || fail "changed what a deleted profile only links to: $(ls -la $outside)"
+chmod 755 $outside
 
 start default; skyroom quit SUI -p default
 echo mine > $data/Application/dev.cyan.sui/Documents/mine
