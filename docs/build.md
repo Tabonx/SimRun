@@ -34,8 +34,12 @@ The command says why, and records again:
 - The scheme runs scripts, and an `.xcconfig` file or a variable of the command changed: what the scripts get can depend on it. Only
   variables that tell one terminal, login or agent from another don't count, such as `TERM_SESSION_ID` (`Variables` in `recording.m`).
 - A script that the scheme runs before a build changed the project.
-- Always, if a package has a build tool plugin, which `xcodebuild` itself runs, or the scheme does more than run scripts, such as
-  sending an email.
+- The last build failed before the service was asked, or, with `build-for-testing`, at all: `xcodebuild` writes the `.xctestrun` at the end.
+- The project changed during the last build with `xcodebuild`, by the build or an edit. `skyroom reload` builds again for it too, unless the
+  same file changed during the build before as well. A file that the build wrote as it was doesn't count, from the second build on.
+- Always, if a package has a build tool plugin. `xcodebuild` itself runs plugins and their `.prebuildCommand`s, whose environment its log
+  doesn't show. A plugin that makes only `.buildCommand`s can read files outside of the target's folders, and nothing tells which.
+- Always, if the scheme does more than run scripts, such as sending an email.
 
 ## What differs
 
