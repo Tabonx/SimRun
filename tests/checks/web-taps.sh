@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# check: timeout=240 covers=src/sim/shims/app/script/webtap.m,src/sim/shims/app/script/ui.m,src/script/js/core.js
+# check: covers=src/sim/shims/app/script/webtap.m,src/sim/shims/app/script/ui.m,src/script/js/core.js
 # A page gets a click for each of a script's taps, however fast they follow one another, and a double tap when the script makes one.
 trap "skyroom quit WebTest -p $PROFILE" EXIT
 for clock in "" jump; do
