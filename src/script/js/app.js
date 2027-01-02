@@ -41,8 +41,13 @@ const app = Object.freeze(internal.named(internal.trackAll({
     await internal.tapAt(x, y, duration, { what: `app.longPress(${x}, ${y})` });
     await (settle && waitForIdle());
   },
-  swipe: async (x0, y0, x1, y1, { duration = 300, settle = true } = {}) => {
-    await internal.swipe(x0, y0, x1, y1, duration, undefined, `app.swipe(${x0}, ${y0}, ${x1}, ${y1})`);
+  // swipe(x0, y0, x1, y1, …, { duration }): through all of the points, in `duration` ms from each to the next
+  swipe: async (...way) => {
+    const { duration = 300, settle = true } = typeof way.at(-1) === 'number' ? {} : way.pop() ?? {};
+    if (way.length < 4 || way.length % 2) {
+      throw new TypeError(`app.swipe takes points on the screen, two or more as x0, y0, x1, y1, not ${internal.formatJSON(way)}`);
+    }
+    await internal.swipe(way, duration, undefined, `app.swipe(${way.join(', ')})`);
     await (settle && waitForIdle());
   },
   // scrollToEnd({ edge, timeout }): what is in the middle of the screen, to its end (true), however much loads on the way

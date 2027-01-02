@@ -44,10 +44,11 @@ const begin = what => {
   internal.stir();
 };
 
-internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 50, what) => {
-  if (![x0, y0, x1, y1].every(Number.isFinite)) {
-    throw new TypeError(`a drag takes points on the screen, not ${internal.formatJSON([x0, y0, x1, y1])}`);
+internal.swipe = async (way, duration = 300, hold = 50, what) => {
+  if (!way.every(Number.isFinite)) {
+    throw new TypeError(`a drag takes points on the screen, not ${internal.formatJSON(way)}`);
   }
+  const [x0, y0] = way;
   begin('drag');
   native.ui.press(x0, y0, 'left', 1);
   internal.sent(what);
@@ -55,8 +56,8 @@ internal.swipe = async (x0, y0, x1, y1, duration = 300, hold = 50, what) => {
     await internal.keysHandled();
     await internal.sleep(hold);
     const steps = Math.max(2, Math.round(duration / 16));
-    for (let i = 1; i <= steps; i++) {
-      native.ui.drag((x1 - x0) * i / steps, (y1 - y0) * i / steps);
+    for (const [x, y] of internal.along(way, steps)) {
+      native.ui.drag(x - x0, y - y0);
       await internal.sleep(duration / steps);
     }
     await internal.keysHandled();

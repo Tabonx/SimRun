@@ -11,7 +11,7 @@ static const int kRows = 200;
 @property (nonatomic) CGFloat offset;
 @property NSString *title;
 @property Spoken *spoken;
-@property BOOL dragged;
+@property (nonatomic) CGFloat up, down;   // how far the finger has moved since it touched
 @end
 
 @implementation Spoken
@@ -89,21 +89,24 @@ static const int kRows = 200;
   [self.title drawAtPoint:CGPointMake(20, 70) withAttributes:font];
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-  self.dragged = NO;
+  self.up = self.down = 0;
 }
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   CGFloat by = [touches.anyObject previousLocationInView:self].y - [touches.anyObject locationInView:self].y;
   CGFloat end = self.spoken.contentSize.height - self.spoken.bounds.size.height;
-  self.dragged = YES;
+  self.up += MAX(0, by);
+  self.down += MAX(0, -by);
   self.offset = MAX(0, MIN(end, self.offset + by));
   self.spoken.contentOffset = CGPointMake(0, self.offset);
 }
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   CGFloat y = [touches.anyObject locationInView:self].y;
-  if (y >= kTop && !self.dragged) {
+  if (self.up + self.down > 0) {
+    self.title = [NSString stringWithFormat:@"Dragged %.0f up, %.0f down", self.up, self.down];
+  } else if (y >= kTop) {
     self.title = [NSString stringWithFormat:@"Tapped row %d", (int)((y - kTop + self.offset) / kRow)];
-    [self speak];
   }
+  [self speak];
 }
 @end
 
