@@ -24,6 +24,7 @@ enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
   dispatch_queue_t _queue;                  // --watch
   NSArray<SRRecording *> *_builds;          // those of `skyroom build` in its build folder, the last one first
   SRRecording *_recording;                  // the last of them that can be repeated
+  BOOL _failed;                             // the last build that it started, or to run the app again
   BOOL _edited;                             // what is compiled, for certain: else a build may have read it before the edit
 }
 
@@ -226,6 +227,7 @@ static NSString *Reason(NSDictionary *difference, BOOL erasing) {
     Print([NSString stringWithFormat:@"Can't reload this, building and starting the app again:\n  %@", [reasons componentsJoinedByString:@"\n  "]]);
     fflush(stdout);
   }
+  _failed = YES;
   NSDictionary *result = SRBuild(_recording);
   if ([result[@"status"] intValue]) {
     if (gJSON) {
@@ -240,6 +242,7 @@ static NSString *Reason(NSDictionary *difference, BOOL erasing) {
   if (app[@"error"]) {
     return FailWith(app, nil);
   }
+  _failed = NO;
   _pid = [app[@"pid"] intValue];
   _app = @(_pid).stringValue;
   _final = nil;
@@ -588,8 +591,9 @@ static NSDate *CompiledAt(NSString *object) {
 
 static void OnFiles(ConstFSEventStreamRef stream, void *info, size_t count, void *paths, const FSEventStreamEventFlags flags[], const FSEventStreamEventId ids[]) {
   SRReloader *self = (__bridge SRReloader *)info;
-  for (NSString *path in (__bridge NSArray *)paths) {
-    if ([self concernedBy:path]) {
+  for (size_t i = 0; i < count; i++) {
+    BOOL dropped = flags[i] & kFSEventStreamEventFlagMustScanSubDirs;   // also for what a build writes, which would fail again
+    if ((dropped && !self->_failed) || [self concernedBy:((__bridge NSArray *)paths)[i]]) {
       pid_t before = self->_pid;
       [self reload];
       if (self->_pid != before) {
