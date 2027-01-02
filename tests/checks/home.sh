@@ -1,13 +1,17 @@
 #!/bin/zsh -f
 # check: own-server parts=widget,activity timeout=300 slow
-# check: covers=activity:src/sim/simns/names.c,src/sim/simns/jobs.c,src/sim/shims/app/backboard/endpoint.m covers=src/sim/shims/runningboardd/,src/sim/shims/linkd/,src/sim/shims/widgets/,src/sim/shims/app/springboard/
+# check: covers=activity:src/sim/simns/names.c,src/sim/simns/jobs.c,src/sim/shims/app/backboard/endpoint.m covers=widget:src/sim/shims/app/system/widgets.m,src/sim/shims/app/system/services.m covers=src/sim/shims/runningboardd/,src/sim/shims/linkd/,src/sim/shims/widgets/,src/sim/shims/app/springboard/
 # The runtime's SpringBoard shows its Home Screen, with the app's widget and Live Activity, its Lock Screen and what is
 # pulled down over the app (docs/springboard.md). The first menu on a new device already has the sizes of the
-# widget, whose extension takes its time to start.
+# widget, whose extension takes its time to start. The app can ask which widgets the user has added, also before
+# any of that and once SpringBoard has ended, and reload them.
 set -e
 WIDGETS_START=3 skyroom run --detach -p $PROFILE --set springboard=on $APPS/Around.app
 said() {
-  skyroom logs Around -p $PROFILE -n 1000 | grep -qF "event: $1" && return
+  for i in {1..100}; do
+    (( $(skyroom logs Around -p $PROFILE -n 1000 | grep -cF "$1") >= ${2:-1} )) && return
+    sleep 0.2
+  done
   echo "FAIL the app didn't say: $1"
   skyroom logs Around -p $PROFILE -n 1000 | grep "event:"
   exit 1
@@ -23,6 +27,9 @@ skyroom eval Around --timeout 200 "
     }
     expect((await system.state()).state).toBe(expected);
   };
+
+  const added = app.getByRole('button', { name: 'widgets', exact: true });
+  await added.tap();
 
   await system.background();
   await icon.longPress({ timeout: 60000 });
@@ -44,9 +51,29 @@ skyroom eval Around --timeout 200 "
   }
   await springboard.getByText('Cakes: 2').tap();
   await state('active');
+
+  const group = objc.send(objc.send('NSFileManager', 'defaultManager'), 'containerURLForSecurityApplicationGroupIdentifier:', 'group.com.tabonx.skyroom.around');
+  objc.send(objc.send('NSData', 'data'), 'writeToURL:atomically:', objc.send(group, 'URLByAppendingPathComponent:', 'crumbs'), true);
+  await added.tap();
+  await system.background();
+  await expect(springboard.getByText('Shared: 2 and 0')).toBeVisible({ timeout: 20000 });
 "
-said "shortcut bake"
-said "url around://shelf"
+said "event: widgets []"
+said "event: shortcut bake"
+said "event: url around://shelf"
+said "event: widgets [systemSmall]"
+server=$(skyroom status --json | sed 's/.*"pid":\([0-9]*\).*/\1/')
+kill $(pgrep -P $(pgrep -d, -P $server SpringBoard) SpringBoard)   # a fork of its template
+said "[springboard] SpringBoard ended"
+skyroom eval Around "
+  const added = app.getByRole('button', { name: 'widgets', exact: true });
+  await system.foreground();
+  await added.tap();
+  await system.background();
+  await system.foreground();
+  await added.tap();
+"
+said "event: widgets [" 4   # the new SpringBoard may have lost the widget (docs/springboard.md)
 fi
 if [[ ${PART:-activity} == activity ]]; then
 skyroom set Around -p $PROFILE layout-direction=ltr   # the app replaces itself with exec, and its extensions must still start
@@ -86,7 +113,7 @@ skyroom eval Around --timeout 200 "
     await expect(shown).not.toBeVisible();
   }
 "
-said "activity state dismissed"
+said "event: activity state dismissed"
 fi
 
 made=($SKYROOM_DATA/var/db/lsd/SystemDataOnly-*(N)) kept=(${SKYROOM_LAUNCH_SERVICES:-$HOME/Library/Caches/com.tabonx.skyroom/LaunchServices}/*/$made[1]:t(N))

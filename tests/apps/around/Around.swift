@@ -13,6 +13,7 @@ import Speech
 import StoreKit
 import SwiftUI
 import UserNotifications
+import WidgetKit
 
 @Observable final class Last {
   static let shared = Last()
@@ -44,7 +45,7 @@ nonisolated func event(_ line: String) {
   }
 
   static let names = ["notifications", "camera", "microphone", "contacts", "photos", "photos-add", "calendar", "reminders", "tracking", "speech", "location",
-                      "location-always", "notify", "notify-actions", "activity", "activity-update", "activity-end", "sign-in", "review", "subscriptions", "region", "alert", "icon-night", "icon-cake"]
+                      "location-always", "notify", "notify-actions", "activity", "activity-update", "activity-end", "sign-in", "review", "subscriptions", "region", "alert", "icon-night", "icon-cake", "widgets"]
 
   func perform(_ name: String) async {
     switch name {
@@ -57,6 +58,14 @@ nonisolated func event(_ line: String) {
         event("icon \(app.alternateIconName ?? "none")")
       } catch {
         event("icon \(error)")
+      }
+    case "widgets":
+      WidgetCenter.shared.reloadAllTimelines()
+      WidgetCenter.shared.invalidateConfigurationRecommendations()
+      do {
+        event("widgets \(try await WidgetCenter.shared.currentConfigurations().map(\.family))")
+      } catch {
+        event("no widgets: \(error)")
       }
     case "camera":
       event("camera \(await AVCaptureDevice.requestAccess(for: .video))")

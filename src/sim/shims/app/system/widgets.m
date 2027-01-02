@@ -4,10 +4,12 @@
 #include <crt_externs.h>
 #include <dlfcn.h>
 #include <mach-o/getsect.h>
+#include <objc/runtime.h>
 #include <signal.h>
 #include <sys/wait.h>
 #import "app.h"
 #include "spi.h"
+#include "springboard/springboard.h"
 #import "system/system.h"
 
 // In the extension: its own entry point, that of the type marked @main (a relative reference in the executable). The
@@ -161,7 +163,71 @@ static void SRAskWidgets(NSDictionary *args, SRSystemReply reply) {
   });
 }
 
+// What WidgetCenter asks chronod, which only runs beside SpringBoard. Without it no widget is shown, and there is nothing to reload.
+@interface SRWidgetCenter : NSObject
+@property (readonly) NSXPCConnection *chronod;   // nil: it doesn't run
+@end
+static NSString *const kWidgetCenter = @"com.apple.chrono.widgetcenterconnection";
+static NSXPCInterface *SRWidgetCenterInterface(void) {
+  NSXPCInterface *interface = [NSXPCInterface interfaceWithProtocol:objc_getProtocol("WidgetKit.WidgetCenterConnection_Host")];
+  [interface setClasses:[NSSet setWithObjects:NSArray.class, NSClassFromString(@"CHSWidget"), nil] forSelector:@selector(_loadCurrentConfigurations:) argumentIndex:0 ofReply:YES];
+  return interface;
+}
+@implementation SRWidgetCenter {
+  pid_t _springBoard;   // whose chronod it is
+}
+@synthesize chronod = _chronod;
+- (NSXPCConnection *)chronod {
+  @synchronized(self) {
+    pid_t springBoard = SRWidgetExtension() ? SRSpringBoardPID() : 0;
+    if (springBoard != _springBoard) {
+      [_chronod invalidate];
+      _chronod = springBoard ? SRServiceConnection(kWidgetCenter) : nil;
+      _chronod.remoteObjectInterface = SRWidgetCenterInterface();
+      [_chronod resume];
+      _springBoard = springBoard;
+    }
+    return _chronod;
+  }
+}
+- (void)dealloc {
+  [_chronod invalidate];
+}
+- (void)_loadCurrentConfigurations:(void (^)(NSArray *configurations, NSError *error))reply {
+  NSXPCConnection *chronod = self.chronod;
+  if (!chronod) {
+    reply(@[], nil);
+    return;
+  }
+  [[chronod remoteObjectProxyWithErrorHandler:^(NSError *e) {
+    reply(nil, e);
+  }] _loadCurrentConfigurations:reply];
+}
+// The others want something reloaded, or a token. Each ends with a block that takes an error and up to two objects.
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel {
+  const char *types = protocol_getMethodDescription(objc_getProtocol("WidgetKit.WidgetCenterConnection_Host"), sel, YES, YES).types;
+  return types ? [NSMethodSignature signatureWithObjCTypes:types] : [super methodSignatureForSelector:sel];
+}
+- (void)forwardInvocation:(NSInvocation *)call {
+  __unsafe_unretained void (^last)(id, id, id);
+  [call getArgument:&last atIndex:call.methodSignature.numberOfArguments - 1];
+  void (^reply)(id, id, id) = last;
+  NSXPCConnection *chronod = self.chronod;
+  if (chronod) {
+    [call invokeWithTarget:[chronod remoteObjectProxyWithErrorHandler:^(NSError *e) {
+      reply(nil, nil, nil);
+    }]];
+  } else {
+    reply(nil, nil, nil);
+  }
+}
+@end
+
 void SRWidgetsStart(void) {
+  SRStandInFor(kWidgetCenter, ^(NSXPCConnection *connection) {
+    connection.exportedInterface = SRWidgetCenterInterface();
+    connection.exportedObject = [SRWidgetCenter new];
+  });
   SRSystemOn(@"widgets", ^(NSDictionary *args, SRSystemReply reply) {
     SRAskWidgets(args, reply);
   });
