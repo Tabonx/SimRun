@@ -1,9 +1,23 @@
 // profiles.m — apps' data containers (server.h): deleting them, and those that agents' headless runs leave behind.
 #import "server.h"
 #include <fnmatch.h>
+#include <fts.h>
 
 static NSString *Trash(void) {
   return [[SREnvironment dataDirectory] stringByAppendingPathComponent:@"States/.trash"];
+}
+// Also folders that AppKit has left read-only. Files keep their mode, as one may have another name outside.
+static void Delete(NSString *path) {
+  FTS *tree = fts_open((char *[]){ (char *)path.fileSystemRepresentation, NULL }, FTS_PHYSICAL | FTS_XDEV | FTS_NOCHDIR, NULL);
+  for (FTSENT *e; tree && (e = fts_read(tree));) {
+    if (e->fts_info == FTS_D && (e->fts_statp->st_mode & S_IRWXU) != S_IRWXU) {
+      lchmod(e->fts_path, S_IRWXU);
+    }
+  }
+  if (tree) {
+    fts_close(tree);
+  }
+  [NSFileManager.defaultManager removeItemAtPath:path error:nil];
 }
 BOOL SRDiscard(NSString *path) {
   NSFileManager *fm = NSFileManager.defaultManager;
@@ -16,7 +30,7 @@ BOOL SRDiscard(NSString *path) {
     return gone;
   }
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-    [fm removeItemAtPath:trash error:nil];
+    Delete(trash);
   });
   return YES;
 }
@@ -206,7 +220,7 @@ NSString *SRContainerOf(SRClaim *c) {
   NSString *left = Trash();   // what a SkyRoom that ended didn't get to
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:left error:nil]) {
-      [NSFileManager.defaultManager removeItemAtPath:[left stringByAppendingPathComponent:name] error:nil];
+      Delete([left stringByAppendingPathComponent:name]);
     }
   });
   [NSTimer scheduledTimerWithTimeInterval:MIN(limit / 4, 10) repeats:NO block:clean];
