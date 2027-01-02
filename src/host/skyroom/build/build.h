@@ -21,6 +21,7 @@
 + (instancetype)recordingFor:(BOOL (^)(SRRecording *recording))suits;   // the one built last
 - (void)used;
 - (void)builtSince:(NSDate *)started;   // with success
+@property (nonatomic, readonly) NSArray<NSDictionary *> *scripts;         // scripts.m
 - (NSString *)outdated;   // why the service can't be asked, nil if it can
 // A resource, an Objective-C file, the project: what an app that runs since `started` can't take in. nil if nothing
 - (NSString *)changedBesidesSwiftSince:(NSDate *)started;
@@ -29,6 +30,15 @@
 - (void)forget;
 @end
 NSString *SRServicePath(void);   // of the Xcode that is selected
+
+// ---- scripts.m: those that the scheme runs before and after a build
+// A file of `directory` runs with what it prints in `log`. SIGINT and SIGTERM are passed on to it and set SRStopped.
+int SRRunLogged(NSArray<NSString *> *command, NSString *directory, NSDictionary<NSString *, NSString *> *environment, NSString *log);
+extern volatile sig_atomic_t SRStopped;
+// From the log of an xcodebuild that this process ran: `title`, `text`, `when` (before, after, always: also after a build that failed), `settings`:
+// whether it gets those of a target, and its environment: `set`, `before`, `unset`. nil and the problem if they can't be repeated.
+NSArray<NSDictionary *> *SRSchemeScripts(NSXMLDocument *scheme, NSString *log, NSString **problem);
+int SRRunScript(NSDictionary *script, BOOL failed, NSString *log);   // `failed`: the build before it
 
 // ---- service.m
 extern NSString *const SRRecorderName;   // skyroom's name when xcodebuild starts it in the service's place

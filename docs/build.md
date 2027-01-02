@@ -17,6 +17,10 @@ second.
 - The process ends after 10 idle minutes, or when memory runs out. The service takes 0.4 to 1.4 GB.
 - After a cancelled build the service remembers wrongly what it built and leaves out files that depend on a changed interface. So
   it is started anew then, and when `xcodebuild` has built since.
+- The scripts that the scheme runs before and after a build are `xcodebuild`'s own work. It prints each with its environment, so
+  after the first build `skyroom` runs them itself (`scripts.m`): in the same order, with the variables of the command that builds now and
+  those that `xcodebuild` added, and with the same effect of a failure. If it shows only after those before the build that `xcodebuild` has
+  to build, they run a second time, in `xcodebuild`.
 - `xcodebuild` orders the files of packages by a random hash, so it plans anew each time. `SWIFT_DETERMINISTIC_HASHING=1` stops
   that and saves 2.5 s of CPU time.
 
@@ -27,8 +31,11 @@ The command says why, and records again:
 - A file or folder of the project is new or gone, or `Package.swift`, `Package.resolved`, a scheme, a test plan, the project or
   the `-xcconfig` file changed.
 - A target is signed in another way, another Xcode is selected, or the build folder was removed.
-- Always, if a package has a build tool plugin, which `xcodebuild` itself runs, or the scheme runs scripts before or after a
-  build.
+- The scheme runs scripts, and an `.xcconfig` file or a variable of the command changed: what the scripts get can depend on it. Only
+  variables that tell one terminal, login or agent from another don't count, such as `TERM_SESSION_ID` (`Variables` in `recording.m`).
+- A script that the scheme runs before a build changed the project.
+- Always, if a package has a build tool plugin, which `xcodebuild` itself runs, or the scheme does more than run scripts, such as
+  sending an email.
 
 ## What differs
 

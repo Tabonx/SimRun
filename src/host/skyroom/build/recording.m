@@ -71,6 +71,20 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
   }
 }
 
+// An .xcconfig file and those it includes, also one that isn't there yet.
+static void AddSettings(NSString *file, NSMutableDictionary<NSString *, NSString *> *contents) {
+  if (contents[file]) {
+    return;
+  }
+  contents[file] = Digest(file);
+  NSString *text = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil] ?: @"";
+  NSRegularExpression *include = [NSRegularExpression regularExpressionWithPattern:@"^\\s*#include\\??\\s*\"(.+?)\"" options:NSRegularExpressionAnchorsMatchLines error:nil];
+  for (NSTextCheckingResult *match in [include matchesInString:text options:0 range:NSMakeRange(0, text.length)]) {
+    NSString *name = [text substringWithRange:[match rangeAtIndex:1]];
+    AddSettings(name.absolutePath ? name : [file.stringByDeletingLastPathComponent stringByAppendingPathComponent:name].stringByStandardizingPath, contents);
+  }
+}
+
 @implementation SRRecording {
   NSDictionary *_state, *_session;
 }
@@ -153,7 +167,38 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
   return [_session[@"cachePath"] stringByAppendingPathComponent:@"build.db"];
 }
 
+- (NSArray<NSDictionary *> *)scripts {
+  return [NSArray arrayWithContentsOfFile:[self file:@"scripts.plist"]];
+}
+
+// The schemes of the recorded command's name that run something before or after a build.
+- (NSDictionary<NSString *, NSXMLDocument *> *)schemesIn:(NSDictionary *)project {
+  NSUInteger option = [_arguments indexOfObject:@"-scheme"];
+  NSMutableDictionary<NSString *, NSXMLDocument *> *schemes = [NSMutableDictionary dictionary];
+  NSString *name = option == NSNotFound || option + 1 >= _arguments.count ? nil : [_arguments[option + 1] stringByAppendingPathExtension:@"xcscheme"];
+  for (NSString *file in project[@"contents"]) {
+    NSXMLDocument *document = [file.lastPathComponent isEqualToString:name] ? [[NSXMLDocument alloc] initWithContentsOfURL:[NSURL fileURLWithPath:file] options:0 error:nil] : nil;
+    if ([document nodesForXPath:@"//BuildAction/*/ExecutionAction" error:nil].count) {
+      schemes[file] = document;
+    }
+  }
+  return schemes;
+}
+
+// The variables of this command that a build can depend on: all but those that only tell one terminal, login or agent from another.
+static NSDictionary<NSString *, NSString *> *Variables(void) {
+  NSMutableDictionary<NSString *, NSString *> *variables = [NSProcessInfo.processInfo.environment mutableCopy];
+  [variables removeObjectsForKeys:@[
+    @"_", @"SHLVL", @"OLDPWD", @"TERM_SESSION_ID", @"ITERM_SESSION_ID", @"WEZTERM_PANE", @"KITTY_WINDOW_ID", @"WINDOWID", @"TMUX", @"TMUX_PANE", @"STY",
+    @"SECURITYSESSIONID", @"SSH_TTY", @"SSH_CLIENT", @"SSH_CONNECTION", @"XPC_SERVICE_NAME", @"__CFBundleIdentifier",
+    @"CLAUDE_CODE_SESSION_ID", @"CLAUDE_CODE_TASK_LIST_ID", @"CLAUDE_CODE_CHILD_NOTES_DIR", @"CLAUDE_CODE_MESSAGING_SOCKET", @"CLAUDE_CODE_MESSAGING_TOKEN", @"CLAUDE_PID",
+    @"CODEX_THREAD_ID", @"T3CODE_THREAD_ID", @"T3CODE_CLAUDE_CLI", @"VSCODE_IPC_HOOK_CLI"
+  ]];
+  return variables;
+}
+
 - (void)forget {
+  [NSFileManager.defaultManager removeItemAtPath:[self file:@"scripts.plist"] error:nil];
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"state.plist"] error:nil];
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"messages.plist"] error:nil];
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"changed"] error:nil];
@@ -229,6 +274,9 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
       List(folder, known, wholeRoot || ![folder isEqualToString:root], derived, listings);
     }
     [mine unionSet:known];
+    for (NSString *folder in folders) {
+      [mine addObjectsFromArray:[folder stringsByAppendingPaths:[Names(folder) pathsMatchingExtensions:@[ @"xcconfig" ]] ?: @[]]];
+    }
     // Notes and logs come and go in the root, so it counts only if there are sources in it.
     NSPredicate *source = [NSPredicate predicateWithFormat:@"stringByDeletingLastPathComponent == %@ AND pathExtension == 'swift' AND NOT lastPathComponent BEGINSWITH 'Package'", root];
     if (!wholeRoot && ![files filteredSetUsingPredicate:source].count) {
@@ -311,6 +359,12 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
       return [file.lastPathComponent stringByAppendingString:@" is gone from the build folder"];
     }
   }
+  NSDictionary<NSString *, NSString *> *then = _state[@"environment"], *now = Variables();
+  for (NSString *name in self.scripts.count ? [[NSSet setWithArray:now.allKeys] setByAddingObjectsFromArray:then.allKeys] : nil) {
+    if (![now[name] isEqual:then[name]]) {
+      return [NSString stringWithFormat:@"the variable %@ has another value", name];
+    }
+  }
   return [self changedInProject:NO];
 }
 
@@ -358,7 +412,6 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
 
 - (NSString *)unrepeatableIn:(NSDictionary *)project {
   NSString *derived = _request[@"parameters"][@"arenaInfo"][@"derivedDataPath"];
-  NSUInteger scheme = [_arguments indexOfObject:@"-scheme"];
   for (NSString *plugins in @[ @"SourcePackages/plugins", @"Build/Intermediates.noindex/BuildToolPluginIntermediates" ]) {
     if ([NSFileManager.defaultManager contentsOfDirectoryAtPath:[derived stringByAppendingPathComponent:plugins] error:nil].count) {
       return @"a package has a plugin that runs in xcodebuild";
@@ -375,17 +428,14 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
       return [file.lastPathComponent stringByAppendingString:@" includes other files"];
     }
   }
-  if (scheme == NSNotFound || scheme + 1 >= _arguments.count) {
-    return nil;
+  NSDictionary<NSString *, NSXMLDocument *> *schemes = [self schemesIn:project];
+  NSString *scheme = schemes.allKeys.firstObject, *problem = nil;
+  if (schemes.count > 1) {
+    return [NSString stringWithFormat:@"there is more than one %@", scheme.lastPathComponent];
   }
-  NSString *name = [_arguments[scheme + 1] stringByAppendingPathExtension:@"xcscheme"];
-  for (NSString *file in project[@"contents"]) {
-    NSXMLDocument *document = [file.lastPathComponent isEqualToString:name] ? [[NSXMLDocument alloc] initWithContentsOfURL:[NSURL fileURLWithPath:file] options:0 error:nil] : nil;
-    if ([document nodesForXPath:@"//BuildAction/PreActions | //BuildAction/PostActions" error:nil].count) {
-      return @"the scheme runs scripts before or after a build";
-    }
-  }
-  return nil;
+  NSString *log = [NSString stringWithContentsOfFile:[self file:@"xcodebuild.log"] encoding:NSUTF8StringEncoding error:nil];
+  [SRSchemeScripts(schemes[scheme], log ?: @"", &problem) writeToFile:[self file:@"scripts.plist"] atomically:YES];
+  return problem;
 }
 
 - (void)finishSince:(NSDate *)started {
@@ -395,7 +445,14 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
     [self forget];
     return;
   }
-  NSString *derived = Real(_request[@"parameters"][@"arenaInfo"][@"derivedDataPath"] ?: @"/");
+  NSString *derived = Real(_request[@"parameters"][@"arenaInfo"][@"derivedDataPath"] ?: @"/"), *unrepeatable = [self unrepeatableIn:project];
+  if ([[self.scripts valueForKey:@"settings"] containsObject:@YES]) {   // the service reads them again, for a script they were recorded
+    for (NSString *file in project[@"known"]) {
+      if ([file.pathExtension isEqualToString:@"xcconfig"]) {
+        AddSettings(file, project[@"contents"]);
+      }
+    }
+  }
   for (NSString *path in [[project[@"contents"] allKeys] arrayByAddingObjectsFromArray:[project[@"listings"] allKeys]]) {
     // The build itself makes folders in the project file or .swiftpm, and maybe its own in the project's.
     BOOL itself = [derived hasPrefix:[path stringByAppendingString:@"/"]] || (project[@"listings"][path] && ([path containsString:@".xcodeproj"] || [path containsString:@"/.swiftpm"]));
@@ -411,7 +468,7 @@ static void List(NSString *directory, NSSet<NSString *> *known, BOOL deep, NSStr
   NSDictionary *seen = @{ @"contents" : project[@"contents"], @"listings" : project[@"listings"], @"manifests" : project[@"manifests"] };
   _state = @{ @"project" : seen, @"inputs" : [self inputsIn:project derived:derived], @"service" : SRServicePath(), @"serviceModified" : SRModified(SRServicePath()),
               @"products" : products, @"testRuns" : [products stringsByAppendingPaths:testRuns],
-              @"unrepeatable" : [self unrepeatableIn:project] ?: @"" };
+              @"environment" : self.scripts.count ? Variables() : @{}, @"unrepeatable" : unrepeatable ?: @"" };
   [_state writeToFile:[self file:@"state.plist"] atomically:YES];
 }
 @end
