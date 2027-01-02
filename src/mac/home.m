@@ -91,6 +91,10 @@ void SRMacMoveHome(void) {
   NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
   NSMutableDictionary *arguments = [[defaults volatileDomainForName:NSArgumentDomain] mutableCopy];
   arguments[@"ApplePersistenceIgnoreState"] = @YES;
+  // else AppKit asks before it closes an edited document, for the sandbox keeps the app from the service that stores its earlier versions.
+  // Its OK stores NO, which a registered default would lose to
+  NSString *silent = @"NSDocumentSuppressTempVersionStoreWarning";
+  arguments[silent] = arguments[silent] ?: @YES;
   [defaults setVolatileDomain:arguments forName:NSArgumentDomain];
   SRReplace(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:), ^NSURL *(NSFileManager *files, NSString *group) {
     NSString *path = [@(Home()) stringByAppendingPathComponent:[@"Library/Group Containers" stringByAppendingPathComponent:group]];
