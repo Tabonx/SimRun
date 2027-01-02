@@ -14,7 +14,7 @@ const increment = () => app.getByRole('button', { name: 'Increment' }).tap();
 })
 JS
 if [[ ${PART:-compare} == compare ]]; then
-capture -o one -f states.js --only first --only counted --set appearance=light,dark -d 'iPhone SE (3rd generation)' $APPS/SUI.app || fail "capture"
+capture -o one -f <(cat states.js) --only first --only counted --set appearance=light,dark -d 'iPhone SE (3rd generation)' $APPS/SUI.app || fail "capture"
 for name in first counted; do
   for look in light dark; do
     [[ $(sips -g pixelWidth one/$name-$look.png) == *": 750" ]] || fail "$name-$look.png"

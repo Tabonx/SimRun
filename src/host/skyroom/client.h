@@ -45,6 +45,8 @@ NSDictionary *ExitJSON(NSDictionary *exit);
 NSDictionary *OpenInterface(BOOL front);   // the error
 
 NSString *AbsolutePath(NSString *p);
+// What is in the file, or in stdin for "-"; nil if it can't be read.
+NSData *Input(NSString *file);
 double NumberFrom(NSString *s);   // NAN if it isn't one
 
 // ---- what commands use of each other

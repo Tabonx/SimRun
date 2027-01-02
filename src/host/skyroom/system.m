@@ -131,7 +131,7 @@ static NSString *Titled(NSDictionary *n) {
 }
 
 static int Push(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
-  NSData *data = [rest[1] isEqual:@"-"] ? [NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile] : [NSData dataWithContentsOfFile:rest[1]];
+  NSData *data = Input(rest[1]);
   NSError *error = nil;
   id payload = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&error] : nil;
   if (![payload isKindOfClass:NSDictionary.class]) {
