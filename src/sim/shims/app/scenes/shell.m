@@ -12,6 +12,8 @@
 
 #define LOG(fmt, ...) fprintf(stderr, "[scenes] " fmt "\n", ##__VA_ARGS__)
 #define STATUS_BAR_AVOIDANCE_WIDTH 76
+#define STATUS_BAR_AT_THE_SIDE_HEIGHT 2   // what SpringBoard tells an app on an iPhone Duo
+#define HINGE_CLOSED 1                    // UIHingeStatusClosed
 
 extern char **environ;
 extern xpc_object_t xpc_create_from_serialization(const void *bytes, size_t size);
@@ -20,6 +22,7 @@ extern CFTypeRef MGCopyAnswer(CFStringRef question);
 @interface NSObject (SRShell)
 + (id)coderWithMessage:(xpc_object_t)message;
 - (id)decodeObjectOfClass:(Class)c forKey:(NSString *)key;
+- (id)decodeCollectionOfClass:(Class)c containingClass:(Class)element forKey:(NSString *)key;
 + (id)mainDisplay;
 - (id)initWithCADisplay:(id)display;
 - (id)initWithDisplayConfiguration:(id)configuration;
@@ -61,6 +64,8 @@ extern CFTypeRef MGCopyAnswer(CFStringRef question);
 - (void)setBarAlignmentResolver:(id)resolver;
 - (void)setBarSizeClassResolver:(id)resolver;
 - (void)setSceneRegions:(NSArray *)regions;
+- (void)setHorizontalSizeClassResolver:(id)resolver;
+- (void)setHingeStatus:(long long)status;
 @end
 
 @interface NSObject (SRSceneRegion)   // iOS 27
@@ -74,7 +79,7 @@ typedef NS_ENUM(long long, SRRegionType) { SRRegionExclusion = 1, SRRegionSurfac
 static NSString *gCache;
 static pid_t gAsking;
 
-static id Answer(NSString *key, NSString *className) {
+static id Coder(void) {
   static id coder;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
@@ -86,9 +91,23 @@ static id Answer(NSString *key, NSString *className) {
     xpc_object_t message = data ? xpc_create_from_serialization(data.bytes, data.length) : nil;
     coder = message ? [NSClassFromString(@"BSXPCCoder") coderWithMessage:message] : nil;
   });
+  return coder;
+}
+
+static id Answer(NSString *key, NSString *className) {
   Class c = NSClassFromString(className);
+  id coder = Coder();
   @synchronized(coder) {
     return c ? [coder decodeObjectOfClass:c forKey:key] : nil;
+  }
+}
+
+static NSArray *AnswerRegions(long orientation, BOOL statusBarHidden) {
+  Class c = NSClassFromString(@"_UISceneRegion");
+  id coder = Coder();
+  @synchronized(coder) {
+    return c ? [coder decodeCollectionOfClass:NSArray.class containingClass:c
+                                       forKey:[NSString stringWithFormat:SR_SHELL_REGIONS, orientation, statusBarHidden]] : nil;
   }
 }
 
@@ -209,7 +228,8 @@ void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statu
   id edges = EdgeInfo();
   id home = [edges homeAffordanceOverlayAllowance];
   BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
-  double portrait = SRStatusBarHeight(UIInterfaceOrientationPortrait);
+  BOOL sideBars = Answer(SR_SHELL_VERTICAL_BARS, @"NSNumber") != nil;
+  double portrait = sideBars ? STATUS_BAR_AT_THE_SIDE_HEIGHT : SRStatusBarHeight(UIInterfaceOrientationPortrait);
   double landscape = pad ? SRStatusBarHeight(UIInterfaceOrientationLandscapeRight) : 0;   // an iPhone has none
   UIEdgeInsets safe = Insets([edges safeAreaInsetsPortrait]);
   if (!pad && !edges) {
@@ -234,10 +254,12 @@ void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statu
   double width = UIInterfaceOrientationIsLandscape(orientation) ? size.height : size.width;
   double height = UIInterfaceOrientationIsLandscape(orientation) ? landscape : portrait;
   [s setStatusBarHeight:height];
-  [s setStatusBarAvoidanceFrame:CGRectMake((width - STATUS_BAR_AVOIDANCE_WIDTH) / 2, 0, STATUS_BAR_AVOIDANCE_WIDTH, height ?: portrait)];
+  [s setStatusBarAvoidanceFrame:sideBars ? CGRectZero
+      : CGRectMake((width - STATUS_BAR_AVOIDANCE_WIDTH) / 2, 0, STATUS_BAR_AVOIDANCE_WIDTH, height ?: portrait)];
   double radius = [Answer(SR_SHELL_DEVICE, @"UISDeviceContext") deviceInfoFloatValueForKey:@"UISDeviceContextDeviceCornerRadiusKey"];
+  id corners = Answer(SR_SHELL_CORNERS, @"BSCornerRadiusConfiguration");
   if (radius && [settings respondsToSelector:@selector(setCornerRadiusConfiguration:)]) {
-    [s setCornerRadiusConfiguration:[[NSClassFromString(@"BSCornerRadiusConfiguration") alloc] initWithCornerRadius:radius]];
+    [s setCornerRadiusConfiguration:corners ?: [[NSClassFromString(@"BSCornerRadiusConfiguration") alloc] initWithCornerRadius:radius]];
   }
   id resolver;
   if ((resolver = Answer(SR_SHELL_SAFE_AREA, @"_UISceneSafeAreaEdgeInsetResolver")) && [settings respondsToSelector:@selector(setSafeAreaEdgeInsetResolver:)]) {
@@ -246,7 +268,7 @@ void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statu
   if ((resolver = Answer(SR_SHELL_BAR_SIZES, @"_UISceneBarSizeClassResolver")) && [settings respondsToSelector:@selector(setBarSizeClassResolver:)]) {
     [s setBarSizeClassResolver:resolver];
   }
-  if (Answer(SR_SHELL_VERTICAL_BARS, @"NSNumber") && [settings respondsToSelector:@selector(setSystemProvidesVerticalBars:)]) {
+  if (sideBars && [settings respondsToSelector:@selector(setSystemProvidesVerticalBars:)]) {
     [s setSystemProvidesVerticalBars:YES];
     [s setSafeAreaCornerInsetResolver:Answer(SR_SHELL_SAFE_CORNERS, @"_UISceneSafeAreaCornerInsetResolver")];
     [s setBarPositionResolver:Answer(SR_SHELL_BAR_POSITIONS, @"_UISceneBarPositionResolver")];
@@ -254,8 +276,15 @@ void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statu
   if ((resolver = Answer(SR_SHELL_BAR_ALIGNMENTS, @"_UISceneBarAlignmentsResolver")) && [settings respondsToSelector:@selector(setBarAlignmentResolver:)]) {
     [s setBarAlignmentResolver:resolver];
   }
-  if ([settings respondsToSelector:@selector(setSceneRegions:)] && !Answer(SR_SHELL_VERTICAL_BARS, @"NSNumber")) {
-    [s setSceneRegions:Regions(size, orientation, MAX(safe.top, height), height && !statusBarHidden)];
+  if ((resolver = Answer(SR_SHELL_WIDTH_CLASS, @"_UIUserInterfaceSizeClassResolver")) && [settings respondsToSelector:@selector(setHorizontalSizeClassResolver:)]) {
+    [s setHorizontalSizeClassResolver:resolver];
+  }
+  if ([settings respondsToSelector:@selector(setSceneRegions:)]) {
+    [s setSceneRegions:sideBars ? AnswerRegions(orientation, statusBarHidden)
+                                : Regions(size, orientation, MAX(safe.top, height), height && !statusBarHidden)];
+  }
+  if (sideBars && [settings respondsToSelector:@selector(setHingeStatus:)]) {
+    [s setHingeStatus:HINGE_CLOSED];
   }
 }
 

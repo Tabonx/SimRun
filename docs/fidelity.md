@@ -84,8 +84,8 @@ loads the runtime's SpringBoard, asks it, and keeps the answers, UIKit's own res
 
 - If it fails, the log says so and the metrics are UIKit's defaults. Without the app's display SpringBoard answers for a small
   phone, so nothing is written once the app has quit.
-- iOS 27 also tells an app which regions the status bar and the island cover. `shell.m` works them out. An iPhone Duo gets none
-  yet.
+- iOS 27 also tells an app which regions the status bar and the island cover. `shell.m` works them out, on an iPhone Duo
+  SpringBoard does.
 - SpringBoard's selectors change between releases. The `metrics` check fails when a question goes unanswered.
 
 ## Comparing
@@ -97,7 +97,8 @@ tests/fidelity/all.sh                                                           
 ```
 
 It makes a Simulator of its own. The pictures are in `build/fidelity/`. Leave a rectangle that differs by itself out with `-i`. An
-endless animation can't be compared. iPhone Duo can't be turned from outside in the Simulator, turn it from inside the app.
+endless animation can't be compared. In the Simulator an iPhone Duo is turned and folded by a UI test, with
+`XCUIDevice.shared.orientation` and `XCUIDevice.shared.hinge`.
 
 ## Not the same
 
