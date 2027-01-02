@@ -245,12 +245,24 @@ void SRPrintDiagnostics(NSDictionary *result) {
   }
 }
 
+// Whether arguments[i] belongs to the option before it, such as -derivedDataPath build. Most options of xcodebuild take no value.
+static BOOL IsValue(NSArray<NSString *> *arguments, NSUInteger i) {
+  NSArray<NSString *> *named = @[ @"-scheme", @"-target", @"-configuration", @"-derivedDataPath", @"-archivePath", @"-testPlan", @"-clonedSourcePackagesDirPath", @"-packageCachePath" ];
+  return i && [named containsObject:arguments[i - 1]];
+}
+
+static NSIndexSet *Actions(NSArray<NSString *> *arguments) {
+  return [arguments indexesOfObjectsPassingTest:^BOOL(NSString *argument, NSUInteger i, BOOL *stop) {
+    return [@[ @"build", @"build-for-testing" ] containsObject:argument] && !IsValue(arguments, i);
+  }];
+}
+
 // What xcodebuild can do and the service alone can't.
 static NSString *Unsupported(NSArray<NSString *> *arguments) {
   NSSet *actions = [NSSet setWithObjects:@"test", @"test-without-building", @"archive", @"analyze", @"install", @"installsrc", @"installapi", @"clean", @"docbuild", nil];
   for (NSUInteger i = 0; i < arguments.count; i++) {
     BOOL value = i && [arguments[i - 1] hasPrefix:@"-"];
-    if ((!value && [actions containsObject:arguments[i]]) || [arguments[i] isEqualToString:@"-resultBundlePath"]) {
+    if ((!IsValue(arguments, i) && [actions containsObject:arguments[i]]) || [arguments[i] isEqualToString:@"-resultBundlePath"]) {
       return [NSString stringWithFormat:@"skyroom build only builds (build, build-for-testing), use xcodebuild for %@", arguments[i]];
     }
     if (!value && arguments[i].pathExtension.length && !access(arguments[i].fileSystemRepresentation, F_OK)) {
@@ -266,9 +278,18 @@ static int Build(NSMutableDictionary *options, NSMutableArray<NSString *> *argum
   if (problem) {
     return FailWith(Error(@"usage", @"%@", problem), nil);
   }
-  SRRecording *recording = arguments.count ? [SRRecording recordingOf:arguments in:here] : [SRRecording.all filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRecording *other, id bindings) {
+  BOOL onlyActions = Actions(arguments).count == arguments.count;
+  SRRecording *last = !onlyActions ? nil : [SRRecording.all filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRecording *other, id bindings) {
     return [other.directory isEqualToString:here] || (other.root && [[AbsolutePath(here) stringByAppendingString:@"/"] hasPrefix:[AbsolutePath(other.root) stringByAppendingString:@"/"]]);
   }]].firstObject;
+  if (last && arguments.count) {   // another action for what was built here
+    NSIndexSet *actions = Actions(last.arguments);
+    NSMutableArray<NSString *> *all = [last.arguments mutableCopy];
+    [all removeObjectsAtIndexes:actions];
+    [all replaceObjectsInRange:NSMakeRange(actions.count ? actions.firstIndex : 0, 0) withObjectsFromArray:arguments];
+    last = [SRRecording recordingOf:all in:last.directory];
+  }
+  SRRecording *recording = last ?: arguments.count ? [SRRecording recordingOf:arguments in:here] : nil;
   if (!recording) {
     return FailWith(Error(@"usage", @"nothing was built here with skyroom yet: pass xcodebuild's arguments the first time, as in\n"
                                     @"  skyroom build -project App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' ARCHS=arm64"), nil);
@@ -293,7 +314,7 @@ const Command BuildCommand = {
   .name = @"build",
   .does = @"build as xcodebuild does, in a fraction of the time",
   .synopsis = @"[<xcodebuild arguments>]",
-  .help = @"Build as xcodebuild does with these arguments (build or build-for-testing), but only once with xcodebuild itself: after that Xcode's build service is asked directly, which takes a fraction of the time. Prints errors and warnings only. Without arguments: what was last built in this directory.",
+  .help = @"Build as xcodebuild does with these arguments (build or build-for-testing), but only once with xcodebuild itself: after that Xcode's build service is asked directly, which takes a fraction of the time. Prints errors and warnings only. Without arguments: what was last built in this directory. With only an action, such as build-for-testing: that action, with the other arguments of the last build here.",
   .most = kAny,
   .passesAll = YES,
   .run = Build,

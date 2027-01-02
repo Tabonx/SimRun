@@ -186,14 +186,15 @@ NSString *Overview(void) {
   return s;
 }
 
-int WrongUsage(NSString *name) {
+int WrongUsage(NSString *name, NSString *problem) {
+  problem = problem ?: @"wrong arguments";
   if (gJSON) {
-    return FailWith(Error(@"usage", @"wrong arguments (skyroom help %@)", name ?: @"lists them"), nil);
+    return FailWith(Error(@"usage", @"%@ (skyroom help %@)", problem, name ?: @"lists them"), nil);
   }
-  fprintf(stderr, "%s%s\n", (name ? [@"wrong arguments, usage:\n" stringByAppendingString:HelpFor(name)] : Overview()).UTF8String, HandedOver().UTF8String);
+  fprintf(stderr, "%s%s\n", (name ? [NSString stringWithFormat:@"%@, usage:\n%@", problem, HelpFor(name)] : Overview()).UTF8String, HandedOver().UTF8String);
   return kUsage;
 }
 
 int Usage(void) {
-  return WrongUsage(gCommand ? gCommand->name : nil);
+  return WrongUsage(gCommand ? gCommand->name : nil, nil);
 }
