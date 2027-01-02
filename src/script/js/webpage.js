@@ -126,23 +126,26 @@ const read = (n, act, ...more) => {
     return [...(put.length ? put : (e.shadowRoot ?? e).childNodes)];
   };
   const findIn = (e, selector) => inside(e).flatMap(k => k.nodeType !== Node.ELEMENT_NODE ? [] : k.matches(selector) ? [k] : findIn(k, selector) ?? [])[0];
-  const textOf = e => {
-    if (![e, ...e.querySelectorAll('*')].some(k => k.assignedNodes || k.shadowRoot)) {   // which innerText leaves out
+  const textOf = (e, without) => {
+    if (!e.contains(without) && ![e, ...e.querySelectorAll('*')].some(k => k.assignedNodes || k.shadowRoot)) {   // which innerText leaves out
       return e.innerText ?? '';
     }
     const shown = getComputedStyle(e).visibility === 'visible';
     return inside(e).map(k => {
+      if (k === without) {
+        return ' ';
+      }
       if (k.nodeType !== Node.ELEMENT_NODE) {
         return shown && k.nodeType === Node.TEXT_NODE ? k.data : '';
       }
       const { display } = getComputedStyle(k), apart = /^(inline|contents)/.test(display) && k.localName !== 'br' ? '' : ' ';
-      return display === 'none' ? '' : apart + textOf(k) + apart;
+      return display === 'none' ? '' : apart + textOf(k, without) + apart;
     }).join('');
   };
   const nameOf = (e, role) => {
     const by = (e.getAttribute('aria-labelledby') ?? '').split(/\s+/).map(id => id && e.getRootNode().getElementById?.(id)?.textContent);
     const field = role === 'textbox' || role === 'searchbox';
-    return tidy(by.join(' ')) || tidy(e.getAttribute('aria-label')) || tidy(e.alt) || tidy([...(e.labels ?? [])].map(l => tidy(textOf(l)).replace(tidy(textOf(e)), '')).join(' ')) ||
+    return tidy(by.join(' ')) || tidy(e.getAttribute('aria-label')) || tidy(e.alt) || tidy([...(e.labels ?? [])].map(l => textOf(l, textOf(e) ? e : null)).join(' ')) ||
            (e.tagName === 'INPUT' && role === 'button' ? tidy(e.value) || tidy(e.type) : '') ||
            (field || e.tagName === 'SELECT' ? tidy(e.placeholder) : tidy(textOf(e)) || tidy(findIn(e, '[alt]')?.alt)) || tidy(e.title);
   };

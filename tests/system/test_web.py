@@ -119,6 +119,18 @@ class Page(AppTest):
             return names.join()""")
         self.assertEqual(found, "button Save all,button Default,button !Delete,button Close,button Nested,button Row in a shadow,combobox Size,link More,link Linked,textbox Email,textbox Search,heading Title")
 
+    def test_names_from_labels(self):
+        for expected, html in (("button Save changes", "<label for=x>Save changes</label><button id=x>Save</button>"),
+                               ("button Go to Google", "<label for=x>Go to Google</label><button id=x>Go</button>"),
+                               ("button Save changes", "<label>Save changes <button id=x>Save</button></label>"),
+                               ("button for all", "<label><button id=x>Save</button> for <b>all</b></label>"),
+                               ("button Save", "<label><button id=x>Save</button></label>"),
+                               ("combobox Country of origin", "<label for=x>Country of origin</label><select id=x><option>Country</select>"),
+                               ("combobox Country of origin", "<label>Country of origin <select id=x><option>Country</select></label>"),
+                               ("textbox EMAIL", "<label style='text-transform: uppercase'>Email <input id=x></label>")):
+            with self.subTest(html):
+                self.assertEqual(self.show(html, "const { role, name } = await app.getByTestId('x').info(); return `${role} ${name}`"), expected)
+
     def test_fill_right_after_another_field(self):
         problems = self.show("<input aria-label=Name><textarea aria-label=Bio></textarea><div contenteditable aria-label=Note>old</div>", """
             const field = name => app.getByRole('textbox', { name }), problems = [];
