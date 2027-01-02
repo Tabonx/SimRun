@@ -176,7 +176,8 @@ what AppKit would ask it (the pressed buttons, the modifiers, the pointer's plac
 - The keychain is a file in the profile ([keychain.md](keychain.md)). The user's is never asked: the sandbox keeps the app from
   `securityd`, so the older `SecKeychain` functions fail.
 - A document has no earlier versions. `com.apple.revisiond` would keep them in a store of the whole volume, outside the app's folder, so
-  the app can't reach it: `NSFileVersion` lists none and fails to add one with `NSCocoaErrorDomain` 512.
+  the app can't reach it: `NSFileVersion` lists none and fails to add one with `NSCocoaErrorDomain` 512. AppKit would
+  say so in an alert whenever an edited document closes, so the library sets what its "Don't ask again" does.
 - **Folders that macOS guards** (`closed.h`), such as Documents, stay closed whatever the app is told to open. The first look into one,
   also by the server, has macOS ask the user, in a dialog that takes their keyboard. So unless SkyRoom has access already
   (`SRNeedsConsent`), the server refuses what a client names there, also for iOS apps, and doesn't look up the branch of a run from there.

@@ -270,7 +270,7 @@ struct Picked: FileDocument {
   last.begin { did((said.sorted() + ["last \($0.rawValue) \(last.url?.lastPathComponent ?? "")"]).joined(separator: ", ")) }
 }
 
-final class Note: NSDocument {
+class Note: NSDocument {
   override func writableTypes(for operation: NSDocument.SaveOperationType) -> [String] { [UTType.plainText.identifier] }
   override func data(ofType type: String) throws -> Data { Data("a note".utf8) }
   override func save(to url: URL, ofType type: String, for operation: NSDocument.SaveOperationType, completionHandler: @escaping (Error?) -> Void) {
@@ -279,6 +279,12 @@ final class Note: NSDocument {
       completionHandler(error)
     }
   }
+}
+
+// Saves itself, so closing it asks nothing.
+final class Draft: Note {
+  override class var autosavesInPlace: Bool { true }
+  override func read(from data: Data, ofType type: String) throws {}
 }
 
 // What takes no click or key although it looks as if it did.
@@ -339,6 +345,13 @@ struct CoveredView: View {
 }
 
 extension Probe {
+  @objc static func closeEdited(_ path: String) {
+    let draft = try! Draft(contentsOf: URL(filePath: path), ofType: UTType.plainText.identifier)
+    draft.updateChangeCount(.changeDone)
+    draft.canClose(withDelegate: self, shouldClose: #selector(document(_:shouldClose:contextInfo:)), contextInfo: nil)
+  }
+  @objc static func document(_ draft: NSDocument, shouldClose: Bool, contextInfo: UnsafeMutableRawPointer?) { closes = shouldClose }
+  @objc static var closes = false
   // One window over another, both where the lower one is
   @objc static func put(_ title: String, over lower: String) {
     let window = { title in NSApp.windows.first { $0.title == title && $0.isVisible }! }

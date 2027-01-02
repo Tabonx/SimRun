@@ -84,6 +84,11 @@ is $PROFILE "'registerFont:', '$TMP/font.ttf'" "registered true, as the app's tr
 background="objc.send('NSURLSessionConfiguration', 'backgroundSessionConfigurationWithIdentifier:', 'mactest')"
 [[ $(skyroom eval MacTest -p $PROFILE "return String(objc.send($background, 'identifier'))") == null ]] || fail "macOS would load files for it"
 is $PROFILE "'write:', '$data/$PROFILE/Documents/mine'" written
+# AppKit asks about a document without earlier versions, in an alert that waits for an answer. OK keeps NO, as in profiles from before
+probe $PROFILE "'set:for:', 'NO', 'NSDocumentSuppressTempVersionStoreWarning'"
+skyroom eval MacTest -p $PROFILE --timeout 10 "objc.send('Probe', 'closeEdited:', '$data/$PROFILE/Documents/mine'); while (!objc.send('Probe', 'closes')) await sleep(50)" > $TMP/out 2>&1 ||
+  fail "closing an edited document"
+[[ $(<$data/$PROFILE/Documents/mine) == "a note" ]] || fail "the closed document"
 probe $PROFILE "'start:with:', '/usr/bin/defaults', ['write', '$id.child', 'a', 'b']"
 # find exits 1 for the folders that macOS keeps from this check
 [[ -z $(find $user_home/Library -maxdepth 3 -name "*skyroom.mactest*" 2> /dev/null) ]] || fail "left something in the user's Library"
