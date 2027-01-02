@@ -377,6 +377,10 @@ static NSString *OtherSkyroom(void) {
     return nil;
   }
   if (replaced) {
+    if (getenv("SKYROOM_ONLY_NEW") && gCommand && [@[ @"run", @"relaunch", @"test", @"capture" ] containsObject:gCommand->name]) {
+      exit(FailWith(Error(@"in_use", @"SkyRoom was replaced while it ran, and %@ would use the old one %@. \"quit <pid>\" quits one app, \"stop\" all of them",
+                          gCommand->name, UntilItEnds()), nil));
+    }
     fprintf(stderr, "skyroom: SkyRoom was replaced while it ran. What ran before goes on, also for this command, %s\n", UntilItEnds().UTF8String);
     return nil;
   }

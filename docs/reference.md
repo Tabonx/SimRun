@@ -135,6 +135,7 @@ environment of its `skyroom run`, or of its Run sheet. Neither gets the variable
 | `SKYROOM_DEBUG_STALL=ms`, `SKYROOM_CHROME_DEMO=secs` | testing: block the main thread every 100 ms; show and hide a hidden frame |
 
 `SKYROOM_HEADLESS=1` and `SKYROOM_TEMPLATES=0` are read by `skyroom run`: always headless; launch without a template.
+With `SKYROOM_ONLY_NEW=1`, as `tools/sandbox` sets it, `run`, `relaunch`, `test` and `capture` refuse a server from before a build.
 
 | App | Effect |
 |---|---|

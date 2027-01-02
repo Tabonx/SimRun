@@ -10,8 +10,9 @@ if [[ -z ${CHECKS:-} ]]; then   # tests/check.py has a SkyRoom of its own
   export SKYROOM_SERVER=$root/build/SkyRoom.app/Contents/MacOS/SkyRoom LLVM_PROFILE_FILE=/dev/null
   mkdir -p $SKYROOM_DATA
 fi
+export SKYROOM_ONLY_NEW=1
 if [[ ${1:-} == env ]]; then
-  for v in SKYROOMD_SOCKET SKYROOM_DATA SKYROOMD_LOG SKYROOM_SERVER LLVM_PROFILE_FILE; do print "export $v=${(q)${(P)v}}"; done
+  for v in SKYROOMD_SOCKET SKYROOM_DATA SKYROOMD_LOG SKYROOM_SERVER SKYROOM_ONLY_NEW LLVM_PROFILE_FILE; do print "export $v=${(q)${(P)v}}"; done
   exit
 fi
 exec $root/build/bin/skyroom "$@"
