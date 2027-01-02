@@ -45,7 +45,7 @@ static pid_t find_storekitd(void) {   // of SkyRoom, whose child or grandchild t
     uint32_t info[16] = {0};   // proc_bsdshortinfo: pid, parent...
     proc_pidinfo(p, PROC_PIDT_SHORTBSDINFO, 0, info, sizeof info);
     p = (pid_t)info[1];
-    found = child(p, "simns");
+    found = p > 1 ? child(p, "simns") : 0;   // launchd has those of SkyRooms that have crashed
   }
   return found;
 }
