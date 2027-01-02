@@ -18,6 +18,7 @@
 @interface UIWindowScene (SRKeyboard)
 - (UIWindowScene *)_settingsScene;
 - (UIEdgeInsets)_safeAreaInsetsForInterfaceOrientation:(UIInterfaceOrientation)orientation statusBarHidden:(BOOL)hidden;
+- (UIEdgeInsets)_safeAreaInsetsForInterfaceOrientation:(UIInterfaceOrientation)orientation statusBarHidden:(BOOL)hidden statusBarAxis:(UIAxis)axis;
 @end
 @interface NSObject (SRKeyboard)
 + (id)identityForEmbeddedApplicationIdentifier:(NSString *)identifier;
@@ -89,6 +90,13 @@ static void CorrectInsets(void) {
                 ^UIEdgeInsets(UIWindowScene *self, UIInterfaceOrientation orientation, BOOL hidden) {
                   return [[self _settingsScene] _safeAreaInsetsForInterfaceOrientation:orientation statusBarHidden:hidden];
                 });
+      SEL withAxis = @selector(_safeAreaInsetsForInterfaceOrientation:statusBarHidden:statusBarAxis:);
+      if ([scene instancesRespondToSelector:withAxis]) {
+        SRReplace(scene, withAxis,
+                  ^UIEdgeInsets(UIWindowScene *self, UIInterfaceOrientation orientation, BOOL hidden, UIAxis axis) {
+                    return [[self _settingsScene] _safeAreaInsetsForInterfaceOrientation:orientation statusBarHidden:hidden statusBarAxis:axis];
+                  });
+      }
     }
   }
   Class impl = NSClassFromString(@"UIKeyboardImpl"), screenTraits = NSClassFromString(@"UIKBScreenTraits");

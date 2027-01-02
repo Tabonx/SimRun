@@ -15,6 +15,7 @@ for device in "iPhone 17 Pro" "iPhone 17e" "iPhone SE (3rd generation)" "iPad Ai
     compare -k -s orientation=landscape-left build/apps/$app.app
   done
   compare -k -s keyboard=software build/apps/HIDTest.app -focus YES
+  compare -k -s keyboard=software -s orientation=landscape-left build/apps/HIDTest.app -focus YES
   compare -k -s appearance=dark -s increase-contrast=on -s bold-text=on build/apps/SUI.app
   compare -s text-size=accessibility3 -s battery-level=42 -s data-network=5g -s cellular-bars=2 build/apps/SUI.app
 done
