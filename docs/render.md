@@ -25,6 +25,8 @@ server draws in pixels.
   without a name too.
 - The mode needs color space 1 and a refresh rate, or CoreAnimation maps no surfaces. The size is that of the device type
   (`SIMULATOR_MAINSCREEN_*`).
+- An iPhone Duo has two, each with a thread and frames of its own. The host is shown only those of the display in use
+  (`SkyRoomFBUseInner`).
 - The Mac's WindowServer has a `com.apple.CARenderServer` too. It gives a Simulator process a context, but draws nothing of what
   that commits.
 

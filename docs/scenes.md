@@ -31,9 +31,9 @@ app → host (FBSWorkspaceServiceClientInterface):
    leaves: a fake connection, and a fake remote target, with which messages skip the pending queue.
 2. `_hostEndpoint` is a null endpoint of the workspace service. `FBSSceneIdentityToken` asserts that there is one.
 3. On the workspace's queue it calls `createSceneWithIdentity:…`. A nil workspace identifier asserts. The scene must carry the
-   main screen's display configuration, or UIKit makes another `UIScreen`. `persistenceIdentifier` becomes the session's
-   `persistentIdentifier`. `FBSWorkspaceInitialize` returns only then, so the first pass of the run loop connects the scene.
-   XCTest starts an app's tests one pass after `didFinishLaunching`, and they expect its window.
+   display configuration of a screen that UIKit has, or UIKit makes another `UIScreen`. `persistenceIdentifier` becomes the
+   session's `persistentIdentifier`. `FBSWorkspaceInitialize` returns only then, so the first pass of the run loop connects the
+   scene. XCTest starts an app's tests one pass after `didFinishLaunching`, and they expect its window.
 4. Updates are diffs of the settings (`SRScenesUpdate`, `SRScenesSend`). URLs and user activities go into the transition context.
 5. The client settings' `layers` are the CAContext IDs that a host must show. The render module does.
 

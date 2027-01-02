@@ -11,5 +11,6 @@
 #define SR_SHELL_BAR_ALIGNMENTS @"barAlignments"   // _UISceneBarAlignmentsResolver
 #define SR_SHELL_CORNERS        @"corners"         // BSCornerRadiusConfiguration, when they differ
 #define SR_SHELL_WIDTH_CLASS    @"widthClass"      // _UIUserInterfaceSizeClassResolver, where UIKit's own is wrong
-#define SR_SHELL_REGIONS        @"regions-%ld-%d"  // [_UISceneRegion], by interface orientation and whether the status bar is hidden
-#define SR_SHELL_VERSION 4   // part of the cached file's name: raise it when simshell writes something else
+#define SR_SHELL_REGIONS        @"regions-%ld-%d-%d"   // [_UISceneRegion], by interface orientation, whether the status bar is hidden and whether the fold divides the screen
+#define SR_SHELL_INNER          @"inner-"          // before those from safeArea on: for the screen inside a phone that folds
+#define SR_SHELL_VERSION 5   // part of the cached file's name: raise it when simshell writes something else

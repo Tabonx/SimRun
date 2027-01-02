@@ -71,6 +71,7 @@ Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright
 ```bash
 skyroom set MyApp appearance=dark text-size=accessibility3
 skyroom set MyApp orientation=landscape-left
+skyroom set MyApp posture=partially-open          # folds and unfolds an iPhone Duo: closed, partially-open or open
 skyroom set MyApp locale=ar_EG                    # starts the app again in the same process: its state is gone
 skyroom set MyApp time-zone=Asia/Tokyo            # the app is told, as on a trip; its calendar notifications move with it
 skyroom set MyApp time=9:41 battery-level=100     # the status bar
@@ -81,3 +82,4 @@ skyroom set MyApp appearance=default              # back; without pairs it print
 - A wrong key lists them all: contrast, motion, bold text, `animations` ([look.md](look.md)), `voiceover=on` (the app takes VoiceOver for running), `layout-direction=rtl` and more.
 - `run --set <key>=<value>` starts the app with one. The next launch has the defaults again, except when the user relaunches it in its window. They can also change all of this there: `skyroom set MyApp` prints what is set now.
 - The app turns only if it supports the orientation. If it doesn't, `set` prints "this app stays in portrait": that is the app, not a bug in SkyRoom. After turning, points are those of the turned screen.
+- An iPhone Duo (`run -d "iPhone Duo"`) is closed at launch. Opened, the app moves to the inner screen: `app.screen()`, points and pictures are those of the screen in use. At `partially-open` the app gets a hinge angle of 130° (134° in the Simulator) and the fold as a division. The angle jumps there without the degrees between. `skyroom capture --set posture=closed,partially-open,open` takes all three. A film keeps the size of its first picture, and the other screen is scaled into it.

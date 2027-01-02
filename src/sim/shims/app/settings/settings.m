@@ -104,6 +104,9 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Values(void) {
     v[@"animations"] = @[ @"a speed from 0.05 to 20 (0.1 is ten times slower)", @"instant" ];
     v[@"springboard"] = v[@"voiceover"] = @[ @"on", @"off" ];
     v[@"orientation"] = @[ @"portrait", @"portrait-upside-down", @"landscape-left", @"landscape-right" ];
+    if (SRScenesInnerSize().width) {
+      v[@"posture"] = @[ @"closed", @"partially-open", @"open" ];
+    }
     v[@"home-icons"] = @[ @"dark", @"dark-auto", @"clear", @"clear-light", @"clear-dark", @"tinted", @"tinted-light", @"tinted-dark" ];
     v[@"home-icon-size"] = @[ @"small", @"large" ];
     v[@"home-tint"] = @[ @"a color (#3478F6)" ];
@@ -147,6 +150,9 @@ static BOOL IsPicture(NSString *path) {
 
 static NSString *Problem(NSString *key, NSString *value) {
   NSArray<NSString *> *allowed = Values()[key];
+  if (!allowed && [key isEqualToString:@"posture"]) {
+    return @"only a phone that folds has a posture; run the app with -d \"iPhone Duo\"";
+  }
   if (!allowed) {
     return [NSString stringWithFormat:@"no setting %@; there are %@", key,
             [[Values().allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]];
@@ -218,6 +224,12 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
       return problem;
     }
   }
+  NSString *(^after)(NSString *) = ^(NSString *key) {
+    return changes[key] ?: SRSetting(key) ?: @"default";
+  };
+  if ([after(@"springboard") isEqualToString:@"on"] && ![@[ @"closed", @"default" ] containsObject:after(@"posture")]) {
+    return @"with springboard=on a phone that folds has to be closed: iOS's own screens are shown on its cover only";
+  }
   if (changes[@"animations"] && !ApplyAnimations(changes[@"animations"])) {
     return @"this iOS has no speed of animations to set";
   }
@@ -245,7 +257,7 @@ NSString *SRSettingsChange(NSDictionary<NSString *, NSString *> *changes) {
     } else if (SRStatusBarValues()[key]) {
       SRStatusBarUpdate();
     }
-    scene = scene || [@[ @"appearance", @"increase-contrast", @"orientation" ] containsObject:key];
+    scene = scene || [@[ @"appearance", @"increase-contrast", @"orientation", @"posture" ] containsObject:key];
   }
   if (gStarted) {
     SRConditionsTell(@"settings", gSettings);

@@ -13,6 +13,9 @@
 void SRScenesUpdate(CGFloat width, CGFloat height);
 SR_HIDDEN CGSize SRScenesSize(void);
 SR_HIDDEN CGFloat SRScenesScale(void);
+// The screen inside a phone that folds, whose SRScenesSize is the cover's; zero on other devices.
+SR_HIDDEN CGSize SRScenesInnerSize(void);
+typedef enum { SRPostureClosed = 1, SRPosturePartiallyOpen, SRPostureOpen } SRPosture;   // UIHingeStatus
 #ifdef __OBJC__
 #import <Foundation/Foundation.h>
 // Moves the scene to the foreground or background, with BSActions for the app to handle (UISOpenURLAction, …); `done`
@@ -33,8 +36,12 @@ void SRScenesSetClientSettingsHandler(void (^handler)(id clientSettings, long or
 // Main queue: the orientation (a value of the setting) that the interface has kept though the device is held in another,
 // because the app doesn't support that one; "" if it has followed, or has asked for its own.
 NSString *SRScenesStays(void);
-// Applies the settings a scene has: appearance, contrast and orientation (settings/settings.h).
+// Main queue: the screen the app is on. UIScreen.mainScreen is the cover of a phone that folds, also while it is open.
+@class UIScreen;
+SR_HIDDEN UIScreen *SRScenesScreen(void);
+// Applies the settings a scene has: appearance, contrast, orientation and posture (settings/settings.h).
 void SRScenesSettingsChanged(BOOL turned);
+SR_HIDDEN BOOL SRScenesChanging(void);   // UIKit has yet to handle them
 // Sets an ivar that the runtime must have: without it, the app ends with a message.
 SR_HIDDEN void SRSetIvar(id obj, const char *name, id value);
 // render/: shows this CAContext above the scene's layers. It is in points and in the scene's orientation, as they are.
@@ -43,6 +50,7 @@ void SRRenderSetOverlay(uint32_t contextID);
 void SRRenderSetKeyboard(uint32_t contextID);
 // The render server (CAWindowServer), which knows whose context is at each point.
 id SRRenderServer(void);
-// render/, main queue: the orientation of the app's interface, which turns the scene on the portrait display and the
-// frames of the display back upright.
-void SRRenderSetOrientation(long interfaceOrientation);
+// render/, main queue: the display in use, and the orientation of the app's interface, which turns the scene on the
+// portrait display and the frames of the display back upright.
+void SRRenderSetScreen(BOOL inner, long interfaceOrientation);
+BOOL SRRenderMoves(void);   // nothing is drawn on the display in use yet

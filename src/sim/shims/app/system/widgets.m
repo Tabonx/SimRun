@@ -8,6 +8,7 @@
 #include <signal.h>
 #include <sys/wait.h>
 #import "app.h"
+#include "scenes/scenes.h"
 #include "spi.h"
 #include "springboard/springboard.h"
 #import "system/system.h"
@@ -97,7 +98,7 @@ static NSDictionary *SRWidgetRequest(NSDictionary *args, NSString **error) {
     families = chosen;
   }
   [request addEntriesFromDictionary:@{ @"families": families, @"directory": directory, @"scale": @(UIScreen.mainScreen.scale),
-                                       @"dark": UIScreen.mainScreen.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? @YES : @NO }];
+                                       @"dark": SRScenesScreen().traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? @YES : @NO }];
   request[@"dark"] = args[@"dark"] ?: request[@"dark"];
   request[@"limit"] = args[@"limit"];
   return request;

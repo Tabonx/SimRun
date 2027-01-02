@@ -219,6 +219,11 @@ void SRShellProcessStart(void) {
       });
     });
   }
+  // It is on the cover of a phone that folds, and FrontBoard makes no configuration of the display inside.
+  SRForward(object_getClass(NSClassFromString(@"CADisplay")), NSSelectorFromString(@"displays"), all, NSArray *(*)(Class, SEL), ^NSArray *(Class self) {
+    NSArray *displays = all(self, NSSelectorFromString(@"displays"));
+    return displays.count ? @[ displays.firstObject ] : displays;
+  });
   Class traits = NSClassFromString(@"BKSDisplayTraits");
   if (traits) {   // iOS 27.3: without them the display shows no content, and nothing on it is accessible
     SRShellReplace(@"BKSDisplayService", @"traitsForDisplayUUID:", ^id(id self, NSString *display) {

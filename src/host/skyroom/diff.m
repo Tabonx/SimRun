@@ -190,8 +190,14 @@ NSDictionary *SRDifference(NSString *before, NSString *after, BOOL exact, NSArra
     leave(r.origin.x, r.origin.y, r.size.width, r.size.height);
   }
   if (!exact && !a.windows && !b.windows) {
-    BOOL phone = MIN(a.width, a.height) < 600, homeButton = phone && MAX(a.width, a.height) < 700;
-    leave(0, 0, a.width, !phone ? 32 : a.width > a.height ? 0 : homeButton ? 20 : 62);   // the status bar and the home indicator
+    size_t shorter = MIN(a.width, a.height), longer = MAX(a.width, a.height);
+    BOOL cover = shorter == 466 && longer == 678, folds = cover || (shorter == 669 && longer == 951), tall = a.height > a.width;
+    BOOL phone = shorter < 600, homeButton = phone && longer < 700 && !folds;
+    if (folds) {   // an iPhone Duo has the status bar in the corner
+      double width = tall && !cover ? 144 : 84;
+      leave(a.width - width, 0, width, cover ? (tall ? 174 : 0) : tall ? 82 : 124);
+    }
+    leave(0, 0, a.width, folds ? 0 : !phone ? 32 : a.width > a.height ? 0 : homeButton ? 20 : 62);   // the status bar and the home indicator
     leave(0, a.height - 16.0, a.width, homeButton ? 0 : 16);
   }
 

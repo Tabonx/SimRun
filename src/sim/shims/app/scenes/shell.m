@@ -13,7 +13,7 @@
 #define LOG(fmt, ...) fprintf(stderr, "[scenes] " fmt "\n", ##__VA_ARGS__)
 #define STATUS_BAR_AVOIDANCE_WIDTH 76
 #define STATUS_BAR_AT_THE_SIDE_HEIGHT 2   // what SpringBoard tells an app on an iPhone Duo
-#define HINGE_CLOSED 1                    // UIHingeStatusClosed
+#define HALF_OPEN_ANGLE 130               // degrees, of Partially Open in Xcode's Device Hub
 
 extern char **environ;
 extern xpc_object_t xpc_create_from_serialization(const void *bytes, size_t size);
@@ -65,10 +65,13 @@ extern CFTypeRef MGCopyAnswer(CFStringRef question);
 - (void)setBarSizeClassResolver:(id)resolver;
 - (void)setSceneRegions:(NSArray *)regions;
 - (void)setHorizontalSizeClassResolver:(id)resolver;
-- (void)setHingeStatus:(long long)status;
+- (void)setSceneHingeState:(id)state;
 @end
 
 @interface NSObject (SRSceneRegion)   // iOS 27
++ (id)hingeStateFromBuilder:(void (^)(id builder))build;
+- (void)setStatus:(long long)status;
+- (void)setAngleDegrees:(double)degrees;
 + (id)regionWithIdentifier:(NSString *)identifier referenceFrame:(CGRect)frame type:(long long)type active:(BOOL)active
                    margins:(UIEdgeInsets)margins metadata:(NSDictionary *)metadata;
 - (CGRect)rect;
@@ -102,12 +105,12 @@ static id Answer(NSString *key, NSString *className) {
   }
 }
 
-static NSArray *AnswerRegions(long orientation, BOOL statusBarHidden) {
+static NSArray *AnswerRegions(NSString *screen, long orientation, BOOL statusBarHidden, BOOL foldDivides) {
   Class c = NSClassFromString(@"_UISceneRegion");
   id coder = Coder();
   @synchronized(coder) {
     return c ? [coder decodeCollectionOfClass:NSArray.class containingClass:c
-                                       forKey:[NSString stringWithFormat:SR_SHELL_REGIONS, orientation, statusBarHidden]] : nil;
+                                       forKey:[screen stringByAppendingFormat:SR_SHELL_REGIONS, orientation, statusBarHidden, foldDivides]] : nil;
   }
 }
 
@@ -223,14 +226,32 @@ static NSArray *Regions(CGSize size, long orientation, CGFloat top, BOOL statusB
   return regions;
 }
 
-void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statusBarHidden) {
+// Two with the same status differ by their identifier, and an app would hear of a change.
+static id Hinge(SRPosture posture) {
+  static NSMutableDictionary<NSNumber *, id> *hinges;
+  hinges = hinges ?: [NSMutableDictionary dictionary];
+  id hinge = hinges[@(posture)] ?: [NSClassFromString(@"_UISceneHingeState") hingeStateFromBuilder:^(id state) {
+    [state setStatus:posture];
+    [state setAngleDegrees:posture == SRPostureClosed ? 0 : posture == SRPostureOpen ? 180 : HALF_OPEN_ANGLE];
+  }];
+  hinges[@(posture)] = hinge;
+  return hinge;
+}
+
+void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statusBarHidden, SRPosture posture, BOOL inside, BOOL arrived) {
   id<SRShellSettings> s = settings;
+  NSString *screen = inside ? SR_SHELL_INNER : @"", *next = posture == SRPostureClosed ? @"" : SR_SHELL_INNER;
+  id (^answer)(NSString *, NSString *) = ^(NSString *key, NSString *className) {
+    return Answer([screen stringByAppendingString:key], className);
+  };
   id edges = EdgeInfo();
   id home = [edges homeAffordanceOverlayAllowance];
   BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
-  BOOL sideBars = Answer(SR_SHELL_VERTICAL_BARS, @"NSNumber") != nil;
+  BOOL sideBars = answer(SR_SHELL_VERTICAL_BARS, @"NSNumber") != nil;
   double portrait = sideBars ? STATUS_BAR_AT_THE_SIDE_HEIGHT : SRStatusBarHeight(UIInterfaceOrientationPortrait);
-  double landscape = pad ? SRStatusBarHeight(UIInterfaceOrientationLandscapeRight) : 0;   // an iPhone has none
+  // An iPhone has none. One that closes is still in landscape when UIKit decides whether to hide the bar in portrait.
+  BOOL closes = !inside && !arrived && !UIInterfaceOrientationIsLandscape(orientation);
+  double landscape = pad ? SRStatusBarHeight(UIInterfaceOrientationLandscapeRight) : inside || closes ? portrait : 0;
   UIEdgeInsets safe = Insets([edges safeAreaInsetsPortrait]);
   if (!pad && !edges) {
     safe.top = portrait;
@@ -257,34 +278,34 @@ void SRShellApplySettings(id settings, CGSize size, long orientation, BOOL statu
   [s setStatusBarAvoidanceFrame:sideBars ? CGRectZero
       : CGRectMake((width - STATUS_BAR_AVOIDANCE_WIDTH) / 2, 0, STATUS_BAR_AVOIDANCE_WIDTH, height ?: portrait)];
   double radius = [Answer(SR_SHELL_DEVICE, @"UISDeviceContext") deviceInfoFloatValueForKey:@"UISDeviceContextDeviceCornerRadiusKey"];
-  id corners = Answer(SR_SHELL_CORNERS, @"BSCornerRadiusConfiguration");
+  id corners = Answer([next stringByAppendingString:SR_SHELL_CORNERS], @"BSCornerRadiusConfiguration");
   if (radius && [settings respondsToSelector:@selector(setCornerRadiusConfiguration:)]) {
     [s setCornerRadiusConfiguration:corners ?: [[NSClassFromString(@"BSCornerRadiusConfiguration") alloc] initWithCornerRadius:radius]];
   }
   id resolver;
-  if ((resolver = Answer(SR_SHELL_SAFE_AREA, @"_UISceneSafeAreaEdgeInsetResolver")) && [settings respondsToSelector:@selector(setSafeAreaEdgeInsetResolver:)]) {
+  if ((resolver = answer(SR_SHELL_SAFE_AREA, @"_UISceneSafeAreaEdgeInsetResolver")) && [settings respondsToSelector:@selector(setSafeAreaEdgeInsetResolver:)]) {
     [s setSafeAreaEdgeInsetResolver:resolver];
   }
-  if ((resolver = Answer(SR_SHELL_BAR_SIZES, @"_UISceneBarSizeClassResolver")) && [settings respondsToSelector:@selector(setBarSizeClassResolver:)]) {
+  if ((resolver = answer(SR_SHELL_BAR_SIZES, @"_UISceneBarSizeClassResolver")) && [settings respondsToSelector:@selector(setBarSizeClassResolver:)]) {
     [s setBarSizeClassResolver:resolver];
   }
   if (sideBars && [settings respondsToSelector:@selector(setSystemProvidesVerticalBars:)]) {
     [s setSystemProvidesVerticalBars:YES];
-    [s setSafeAreaCornerInsetResolver:Answer(SR_SHELL_SAFE_CORNERS, @"_UISceneSafeAreaCornerInsetResolver")];
-    [s setBarPositionResolver:Answer(SR_SHELL_BAR_POSITIONS, @"_UISceneBarPositionResolver")];
+    [s setSafeAreaCornerInsetResolver:answer(SR_SHELL_SAFE_CORNERS, @"_UISceneSafeAreaCornerInsetResolver")];
+    [s setBarPositionResolver:Answer([next stringByAppendingString:SR_SHELL_BAR_POSITIONS], @"_UISceneBarPositionResolver")];
   }
-  if ((resolver = Answer(SR_SHELL_BAR_ALIGNMENTS, @"_UISceneBarAlignmentsResolver")) && [settings respondsToSelector:@selector(setBarAlignmentResolver:)]) {
+  if ((resolver = answer(SR_SHELL_BAR_ALIGNMENTS, @"_UISceneBarAlignmentsResolver")) && [settings respondsToSelector:@selector(setBarAlignmentResolver:)]) {
     [s setBarAlignmentResolver:resolver];
   }
-  if ((resolver = Answer(SR_SHELL_WIDTH_CLASS, @"_UIUserInterfaceSizeClassResolver")) && [settings respondsToSelector:@selector(setHorizontalSizeClassResolver:)]) {
+  if ((resolver = answer(SR_SHELL_WIDTH_CLASS, @"_UIUserInterfaceSizeClassResolver")) && [settings respondsToSelector:@selector(setHorizontalSizeClassResolver:)]) {
     [s setHorizontalSizeClassResolver:resolver];
   }
   if ([settings respondsToSelector:@selector(setSceneRegions:)]) {
-    [s setSceneRegions:sideBars ? AnswerRegions(orientation, statusBarHidden)
+    [s setSceneRegions:sideBars ? AnswerRegions(screen, orientation, statusBarHidden, inside && arrived && posture == SRPosturePartiallyOpen)
                                 : Regions(size, orientation, MAX(safe.top, height), height && !statusBarHidden)];
   }
-  if (sideBars && [settings respondsToSelector:@selector(setHingeStatus:)]) {
-    [s setHingeStatus:HINGE_CLOSED];
+  if (sideBars && [settings respondsToSelector:@selector(setSceneHingeState:)]) {
+    [s setSceneHingeState:Hinge(posture)];
   }
 }
 

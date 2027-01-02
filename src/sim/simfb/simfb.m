@@ -2,8 +2,9 @@
 //   SIMULATOR_FRAMEBUFFER_FRAMEWORK=/path/to/render/SimFramebuffer
 // SimFramebufferClient dlsym()s ALL 58 symbols below at first use (abort if one is missing), so every one is exported,
 // even though QuartzCore (CAWindowServer / CA::WindowServer::SimDisplay) only calls ~21 of them.
-// Instead of talking to CoreSimulator's SimFramebufferServer, this exposes ONE local display and sends every presented
-// frame to SkyRoom (the session port in mach_ports_lookup()[SR_PORT_SLOT_HOST]), which shows it in the app's window.
+// Instead of talking to CoreSimulator's SimFramebufferServer, this exposes ONE local display, two for a phone that
+// folds, and sends every frame of the one in use to SkyRoom (the session port in mach_ports_lookup()[SR_PORT_SLOT_HOST]),
+// which shows it in the app's window.
 //
 // Objects are plain NSObjects: QuartzCore only CFRetain/CFRelease/CFArray them, which works on ObjC objects.
 // Layouts/semantics reverse engineered from the real SimFramebuffer (CoreSimulator-1174.9.2) and QuartzCore (sim 27.1).
@@ -93,7 +94,7 @@ typedef void (^SFBSwapCallback)(CFErrorRef err, id swapchain, uint64_t t0, uint6
 @implementation SFBSwap @end
 
 static atomic_uint_fast64_t gSeq;
-static SFBDisp *gMain;
+static SFBDisp *gMain, *gInner;   // gInner: the screen inside a phone that folds, else nil
 EXPORT uint64_t SkyRoomFBFrameCount(void) {
   return atomic_load(&gSeq);
 }
@@ -117,6 +118,17 @@ static void count_change(CGRect rect) {
 static _Atomic long gOrientation = 1;
 EXPORT void SkyRoomFBSetOrientation(long orientation) {
   atomic_store(&gOrientation, orientation);
+}
+static NSLock *gPresenting;   // held while a frame is shown: by CA's display thread, or later by gLate
+static atomic_bool gInnerInUse, gMoves;
+EXPORT void SkyRoomFBUseInner(bool inner) {
+  [gPresenting lock];
+  gMoves = true;
+  gInnerInUse = inner;
+  [gPresenting unlock];
+}
+EXPORT bool SkyRoomFBMoves(void) {
+  return gMoves;
 }
 
 // ---- the viewer sink (protocol.h): every presented frame is shown in the host's window.
@@ -148,7 +160,6 @@ static _Atomic uint64_t gPresentedAt;
 static mach_port_t gViewer, gAckPort;
 static uint32_t gViewerSurfaceID;
 static uint64_t gDropped;
-static NSLock *gPresenting;                    // held while a frame is shown: by CA's display thread, or later by gLate
 static dispatch_queue_t gLate;
 static atomic_bool gOwed;                      // the host hasn't got what gScreen shows
 
@@ -192,8 +203,8 @@ static void viewer_init(void) {
   if (mach_ports_lookup(mach_task_self(), &ports, &n) == KERN_SUCCESS && n > SR_PORT_SLOT_HOST) {
     gViewer = ports[SR_PORT_SLOT_HOST];
   }
+  gPresenting = [NSLock new];
   if (gViewer) {
-    gPresenting = [NSLock new];
     gLate = dispatch_queue_create("simfb.late", DISPATCH_QUEUE_SERIAL);
     ack_init();
     LOG("viewer sink: port %#x\n", gViewer);
@@ -490,7 +501,7 @@ static void free_spare_surfaces(void) {
   }
 }
 static void redraw_everything(void) {
-  CAWindowServerDisplay *display = [NSClassFromString(@"CAWindowServer") serverIfRunning].displays.firstObject;
+  CAWindowServerDisplay *display = [NSClassFromString(@"CAWindowServer") serverIfRunning].displays[atomic_load(&gInnerInUse)];
   display.grayscale = display.grayscale;
 }
 static void watch_for_stillness(uint64_t ms) {
@@ -518,11 +529,14 @@ static void watch_for_stillness(uint64_t ms) {
   });
 }
 static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBSwap *swap) {
-  if (!gViewer) {
-    return;
-  }
   SFBDisp *d = swap->display;
   [gPresenting lock];
+  BOOL used = (d == gInner) == gInnerInUse;
+  if (!used || !gViewer) {
+    gMoves = gMoves && !used;
+    [gPresenting unlock];
+    return;
+  }
   [gRefilling waitUntilCompleted];
   gRefilling = nil;
   size_t w = IOSurfaceGetWidth(surf), h = IOSurfaceGetHeight(surf);
@@ -544,6 +558,7 @@ static void viewer_present(IOSurfaceRef surf, CGRect rect, uint64_t seq, SFBSwap
   if (gScreen && !CGRectIsEmpty(rect)) {
     show(surf, MTLRegionMake2D(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height), seq, d->mode.scale);
   }
+  gMoves = NO;
   gShownAt = now_ms();
   gMotion = gMotion == kRedrawing && CGRectEqualToRect(rect, all) ? kStill : kMoving;
   if (gMotion == kStill) {
@@ -672,10 +687,29 @@ static SFBDisp *main_display(void) {
     d->mode = (SimDisplayMode){ .mode_id = 0, .size = { w, h }, .scale = envu("SIMULATOR_MAINSCREEN_SCALE", 3),
       .pixel_format = 'BGRA', .colorspace = 1, .refresh_centihz = envu("SIMFB_REFRESH_CENTIHZ", 6000), .preferred = 1, .current = 1 };
     gMain = d;
+    uint32_t innerWidth = envu("SKYROOM_INNER_WIDTH", 0), innerHeight = envu("SKYROOM_INNER_HEIGHT", 0);
+    if (innerWidth && innerHeight) {
+      SFBDisp *inner = [SFBDisp new];
+      inner->name = CFSTR("LCD-1");
+      inner->uid = inner->device_name = CFSTR("primary-1");
+      inner->display_id = 2;
+      inner->type = d->type;
+      inner->flags = d->flags;
+      inner->dot_pitch = d->dot_pitch;
+      inner->canvas = inner->device = (SimSize){ innerWidth, innerHeight };
+      inner->mode = d->mode;
+      inner->mode.size = inner->canvas;
+      gInner = inner;
+    }
     viewer_init();
     LOG("display %ux%u @%u uid=%s\n", w, h, d->mode.scale, [(__bridge NSString *)d->uid UTF8String]);
   });
   return gMain;
+}
+
+static NSArray<SFBDisp *> *all_displays(void) {
+  SFBDisp *d = main_display();
+  return gInner ? @[ d, gInner ] : @[ d ];
 }
 
 // ================= SFBConnection =================
@@ -693,7 +727,7 @@ EXPORT CFTypeRef SFBConnectionCreate(CFAllocatorRef a, CFStringRef label) {
   return CFBridgingRetain(c);
 }
 EXPORT bool SFBConnectionConnect(CFTypeRef c, CFErrorRef *err) {
-  ((__bridge SFBConn *)c)->displays = @[ main_display() ];
+  ((__bridge SFBConn *)c)->displays = all_displays();
   return true;
 }
 EXPORT uint64_t SFBConnectionGetID(CFTypeRef c) {
@@ -717,13 +751,23 @@ EXPORT void SFBConnectionSetDisplayDisconnectedHandler(CFTypeRef c, dispatch_que
   set_handler(c, q, blk, 2);
 }
 EXPORT CFArrayRef SFBConnectionCopyDisplays(CFTypeRef c, CFErrorRef *err) {
-  return CFBridgingRetain(@[ main_display() ]);
+  return CFBridgingRetain(all_displays());
 }
 EXPORT CFTypeRef SFBConnectionCopyDisplay(CFTypeRef c, uint32_t display_id) {
-  return display_id == main_display()->display_id ? CFBridgingRetain(main_display()) : NULL;
+  for (SFBDisp *d in all_displays()) {
+    if (d->display_id == display_id) {
+      return CFBridgingRetain(d);
+    }
+  }
+  return NULL;
 }
 EXPORT CFTypeRef SFBConnectionCopyDisplayByUID(CFTypeRef c, CFStringRef uid) {
-  return (uid && CFEqual(uid, main_display()->uid)) ? CFBridgingRetain(main_display()) : NULL;
+  for (SFBDisp *d in all_displays()) {
+    if (uid && CFEqual(uid, d->uid)) {
+      return CFBridgingRetain(d);
+    }
+  }
+  return NULL;
 }
 // display-server-side API (used by CoreSimulator tools, not by CA) -> unsupported
 EXPORT CFTypeRef SFBConnectionCreateDisplay(CFTypeRef c, ...) {
@@ -924,9 +968,9 @@ static void check_present(IOSurfaceRef surf, CGRect r) {
   if (!on) {
     return;
   }
-  static uint8_t *ref;
-  static size_t refW, refH, refBPR;
-  static uint64_t presents, partial, staleFrames;
+  static _Thread_local uint8_t *ref;   // a display has a thread of its own
+  static _Thread_local size_t refW, refH, refBPR;
+  static _Thread_local uint64_t presents, partial, staleFrames;
   size_t w = IOSurfaceGetWidth(surf), h = IOSurfaceGetHeight(surf), bpr = IOSurfaceGetBytesPerRow(surf);
   IOSurfaceLock(surf, kIOSurfaceLockReadOnly, NULL);
   const uint8_t *px = IOSurfaceGetBaseAddress(surf);

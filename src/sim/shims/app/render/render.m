@@ -22,11 +22,12 @@
 extern NSString *kCAContextDisplayable;
 
 static CAWindowServer *gServer;
-static CAContext *gHostCtx;
-static CALayer *gHostRoot, *gScreen;   // the display in pixels, and on it the screen in points, turned as the interface is
+static CAContext *gHosts[2];   // one on each display, the second of a phone that folds
+static CALayer *gScreen;       // on the one in use: the screen in points, turned as the interface is
+static BOOL gInner;
 static long gOrientation = 1;
 static NSMutableArray<NSNumber *> *gHosted;
-static CGSize gPixels;
+static CGSize gPixels;         // of the display in use
 static CGFloat gScale = 3;
 
 static NSArray<NSNumber *> *gScene = @[];
@@ -49,6 +50,26 @@ static void lay_out_screen(void) {
   }
 }
 
+static CALayer *display_root(void) {
+  CAContext *host = gHosts[gInner];
+  if (!host) {
+    NSMutableDictionary *options = [@{ kCAContextDisplayable: @YES } mutableCopy];
+    if (gInner) {
+      options[@"displayId"] = @2;
+    }
+    host = gHosts[gInner] = [CAContext remoteContextWithOptions:options];
+    CALayer *root = [CALayer layer];
+    root.anchorPoint = CGPointZero;
+    root.bounds = CGRectMake(0, 0, gPixels.width, gPixels.height);
+    CGFloat black[4] = {0, 0, 0, 1};
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    root.backgroundColor = CGColorCreate(cs, black);
+    CGColorSpaceRelease(cs);
+    host.layer = root;
+  }
+  return host.layer;
+}
+
 static void host_layers(void) {
   NSMutableArray<NSNumber *> *ids = [gScene mutableCopy];
   if (gOverlay) {
@@ -61,18 +82,9 @@ static void host_layers(void) {
     return;
   }
   gHosted = ids;
-  if (!gHostCtx) {
-    gHostCtx = [CAContext remoteContextWithOptions:@{ kCAContextDisplayable: @YES }];
-    gHostRoot = [CALayer layer];
-    gHostRoot.anchorPoint = CGPointZero;
-    gHostRoot.bounds = CGRectMake(0, 0, gPixels.width, gPixels.height);
-    CGFloat black[4] = {0, 0, 0, 1};
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    gHostRoot.backgroundColor = CGColorCreate(cs, black);
-    CGColorSpaceRelease(cs);
+  if (!gScreen) {
     gScreen = [CALayer layer];
-    [gHostRoot addSublayer:gScreen];
-    gHostCtx.layer = gHostRoot;
+    [display_root() addSublayer:gScreen];
   }
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
@@ -118,18 +130,35 @@ static void *framebuffer_function(const char *name) {
   return simfb ? dlsym(simfb, name) : NULL;
 }
 
-void SRRenderSetOrientation(long orientation) {
-  if (orientation < 1 || orientation > 4 || orientation == gOrientation) {
+void SRRenderSetScreen(BOOL inner, long orientation) {
+  if (orientation < 1 || orientation > 4 || (orientation == gOrientation && inner == gInner)) {
     return;
   }
   gOrientation = orientation;
+  BOOL moved = inner != gInner;
+  if (moved) {
+    gInner = inner;
+    CGSize size = inner ? SRScenesInnerSize() : SRScenesSize();
+    gPixels = CGSizeMake(size.width * gScale, size.height * gScale);
+    void (*useInner)(bool) = framebuffer_function("SkyRoomFBUseInner");
+    if (useInner) {
+      useInner(inner);
+    }
+  }
   void (*turnFrames)(long) = framebuffer_function("SkyRoomFBSetOrientation");
   if (turnFrames) {
     turnFrames(orientation);
   }
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  lay_out_screen();
+  if (moved) {
+    [gScreen removeFromSuperlayer];
+    gScreen = nil;
+    gHosted = nil;
+    host_layers();
+  } else {
+    lay_out_screen();
+  }
   [CATransaction commit];
   [CATransaction flush];
 }
@@ -139,6 +168,11 @@ void SRRenderWatched(void) {
   if (watched) {
     watched();
   }
+}
+
+BOOL SRRenderMoves(void) {
+  bool (*moves)(void) = framebuffer_function("SkyRoomFBMoves");
+  return moves && moves();
 }
 
 void SRRenderStart(void) {
