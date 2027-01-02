@@ -50,6 +50,10 @@ static NSString *Home(void) {
 static NSString *RecordFile(void) {
   return [Home() stringByAppendingPathComponent:@"App.plist"];
 }
+static NSBundle *TestRunner(void) {
+  const char *path = getenv("SKYROOM_TEST_RUNNER");
+  return path ? [NSBundle bundleWithPath:@(path)] : nil;
+}
 static void WriteRecord(void) {
   NSMutableDictionary *record = [Record(NSBundle.mainBundle, @"User", NSHomeDirectory()) mutableCopy];
   NSMutableDictionary *plugins = [NSMutableDictionary dictionary];
@@ -63,6 +67,7 @@ static void WriteRecord(void) {
     }
   }
   record[@"_LSBundlePlugins"] = plugins;
+  record[@"TestRunner"] = TestRunner() ? Record(TestRunner(), @"User", [Home() stringByAppendingPathComponent:@"TestRunner"]) : nil;
   [NSFileManager.defaultManager createDirectoryAtPath:Home() withIntermediateDirectories:YES attributes:nil error:NULL];
   [record writeToFile:RecordFile() atomically:YES];
 }
@@ -84,9 +89,10 @@ static NSArray<NSString *> *Environment(NSString *home) {
 // SpringBoard's settings and Home Screen, the first time: the app comes first, before the apps of the system. Their widgets,
 // which SpringBoard would put there, and a Spotlight that waits for a search only take processor time.
 static void Prepare(NSString *home) {
+  NSArray *apps = [@[ NSBundle.mainBundle.bundleIdentifier ] arrayByAddingObjectsFromArray:TestRunner() ? @[ TestRunner().bundleIdentifier ] : @[]];
   NSDictionary *files = @{
     @"Library/Preferences/com.apple.spotlightui.plist": @{ @"SPUIPrewarmSpotlightDisabled": @YES },
-    @"Library/SpringBoard/IconState.plist": @{ @"buttonBar": @[ @"com.apple.mobilesafari", @"com.apple.MobileSMS" ], @"iconLists": @[ @[ NSBundle.mainBundle.bundleIdentifier ] ] },
+    @"Library/SpringBoard/IconState.plist": @{ @"buttonBar": @[ @"com.apple.mobilesafari", @"com.apple.MobileSMS" ], @"iconLists": @[ apps ] },
   };
   [files enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSDictionary *contents, BOOL *stop) {
     NSString *path = [home stringByAppendingPathComponent:name];

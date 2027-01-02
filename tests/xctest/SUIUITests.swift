@@ -361,6 +361,7 @@ final class SpringBoardTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
         let icon = springboard.icons["Around"]
         XCTAssertTrue(icon.waitForExistence(timeout: 10))
+        XCTAssertTrue(springboard.icons["SUIUITests-Runner"].exists)
         icon.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
     }

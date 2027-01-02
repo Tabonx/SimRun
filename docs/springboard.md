@@ -93,6 +93,7 @@ pictures are the Simulator's pixel for pixel on iOS 27.3. Only in Tinted Light, 
   would take 300 MB and 30 s of CPU time. "Dim wallpaper" in Customise does nothing.
 - Changing a widget's configuration.
 - Other apps on the Home Screen, Spotlight, the app switcher, and the swipe up from the app's bottom.
+  The icon of a UI test's runner is there from then on, as in the Simulator, but opens nothing.
 - Notification service and content extensions.
 - On iOS 26.5 two SpringBoards at once: when one starts, the other loses its connection to the IOSurface service and ends. It
   starts again when needed, but a widget just added may be gone.
