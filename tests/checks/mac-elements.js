@@ -205,6 +205,11 @@ menu "Order":
 `);
 await expect(app.getByRole('menuitem', { name: 'Take Back' })).toBeDisabled();
 const send = await app.getByRole('menuitem', { name: 'Send' }).info();
+const item = name => app.getByRole('menuitem', { name });
+await expect(item('Send').or(item('Urgent'))).toHaveCount(2);
+await throwsMatching(() => item('Send').or(app.getByText('Take Back')), /same place: getByRole\('menuitem'.* looks in the menus, getByText\('Take Back'\) in what is in front/);
+await throwsMatching(() => app.getByRole('menu').or(app.getByRole('toolbar')), /same place/);
+await throwsMatching(() => app.getByRole('window').or(app.getByRole('button')), /looks in every window/);
 expect((await app.ref(send.ref).info()).name).toBe('Send');
 expect(await app.getByText('Take Back').count()).toBe(0);
 await throwsMatching(() => app.getByRole('menuitem', { name: 'Sent' }).tap({ timeout: 100 }), /Similar: e\d+ menuitem "Send"/);

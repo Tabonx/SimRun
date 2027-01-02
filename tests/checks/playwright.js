@@ -30,6 +30,19 @@ await page.goBack();
 await expect(toggle).toBeVisible();
 await throwsMatching(() => page.goBack(), /no back button/);
 
+const rows = [1, 2, 3].map(n => page.getByRole('button', { name: `Row ${n}`, exact: true })), missing = page.getByTestId('missing');
+await expect(rows[2].or(rows[0]).or(rows[1])).toHaveCount(3);
+expect(await rows[2].or(rows[0]).first().text()).toBe('Row 1');
+await expect(rows[0].or(rows[0])).toHaveCount(1);
+await missing.or(toggle).click();
+await expect(toggle.or(missing)).not.toBeChecked();
+await toggle.check();
+await throwsMatching(() => rows[1].or(rows[0]).tap(), /'Row 2', exact: true \}\)\.or\(getByRole\('button', .*'Row 1'.*\) matches 2 elements/);
+await throwsMatching(() => missing.or(page.getByText('Row 11')).tap({ timeout: 100 }),
+                     /getByTestId\('missing'\): no element matches\..*; getByText\('Row 11'\): no element matches\. Similar: e\d+ button "Row 1"/);
+await throwsMatching(() => toggle.or('Row 1'), /or takes a locator, not 'Row 1'/);
+await throwsMatching(() => toggle.or(), /or takes a locator/);
+
 await throwsMatching(() => toggle.hover(), /A locator has no hover\. It has: .*tap/);
 await throwsMatching(() => toggle.getByText('x').click({ timeout: 100 }), /nothing is inside e\d+ switch "A toggle".*app\.ref\(/);
 await throwsMatching(() => toggle.filter({ hasNot: toggle }), /filter takes hasText/);
