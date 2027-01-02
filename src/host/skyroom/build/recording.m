@@ -114,6 +114,8 @@ static void AddSettings(NSString *file, NSMutableDictionary<NSString *, NSString
   NSDictionary *command = [NSDictionary dictionaryWithContentsOfFile:[self file:@"command.plist"]];
   _arguments = command[@"arguments"];
   _directory = command[@"directory"];
+  _began = SRModified([self file:@"built"]);
+  _ended = SRModified([self file:@"used"]);
   _state = [NSDictionary dictionaryWithContentsOfFile:[self file:@"state.plist"]];
   if (_state) {
     [self readMessages];
@@ -131,19 +133,16 @@ static void AddSettings(NSString *file, NSMutableDictionary<NSString *, NSString
   return [[self alloc] initWithFolder:folder];
 }
 
-+ (instancetype)recordingFor:(BOOL (^)(SRRecording *))suits {
++ (NSArray<SRRecording *> *)all {
   NSString *all = [NSTemporaryDirectory() stringByAppendingPathComponent:@"skyroom-reload"];
-  SRRecording *best = nil;
-  NSDate *latest = nil;
+  NSMutableArray<SRRecording *> *recordings = [NSMutableArray array];
   for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:all error:nil]) {
     SRRecording *recording = [[SRRecording alloc] initWithFolder:[all stringByAppendingPathComponent:name]];
-    NSDate *built = recording ? SRModified([recording file:@"used"]) : nil;
-    if (built && (!latest || [built compare:latest] == NSOrderedDescending) && suits(recording)) {
-      best = recording;
-      latest = built;
+    if (recording.ended) {
+      [recordings addObject:recording];
     }
   }
-  return best;
+  return [recordings sortedArrayUsingDescriptors:@[ [NSSortDescriptor sortDescriptorWithKey:@"ended" ascending:NO] ]];
 }
 
 // The project's files that aren't Swift, with those in folders such as asset catalogs, by when they changed.
@@ -179,8 +178,20 @@ static void AddSettings(NSString *file, NSMutableDictionary<NSString *, NSString
     }
   }
   [written writeToFile:[self file:@"written.plist"] atomically:YES];
-  [NSData.data writeToFile:[self file:@"built"] atomically:NO];
-  [NSFileManager.defaultManager setAttributes:@{ NSFileModificationDate : started } ofItemAtPath:[self file:@"built"] error:nil];
+  [self keepStart:started];
+}
+
+- (void)keepStart:(NSDate *)started {
+  NSString *new = [self file:@"built.new"];
+  [NSData.data writeToFile:new atomically:NO];
+  [NSFileManager.defaultManager setAttributes:@{ NSFileModificationDate : started } ofItemAtPath:new error:nil];
+  rename(new.fileSystemRepresentation, [self file:@"built"].fileSystemRepresentation);
+}
+
+- (void)beginsAt:(NSDate *)started {
+  if (!_began) {
+    [self keepStart:started];
+  }
 }
 
 - (void)used {
@@ -202,6 +213,19 @@ static void AddSettings(NSString *file, NSMutableDictionary<NSString *, NSString
 
 - (NSString *)products {
   return _state[@"products"];
+}
+
+- (NSDictionary<NSString *, NSString *> *)folders {
+  NSDictionary *arena = _request[@"parameters"][@"arenaInfo"], *destination = _request[@"parameters"][@"activeRunDestination"];
+  return arena[@"buildProductsPath"] ? @{ @"products" : Real(arena[@"buildProductsPath"]), @"derived" : Real(arena[@"derivedDataPath"] ?: @"/"),
+                                          @"platform" : [destination isKindOfClass:NSDictionary.class] ? destination[@"platform"] : @"" }
+                                     : [NSDictionary dictionaryWithContentsOfFile:[self file:@"folders.plist"]];
+}
+
+- (BOOL)builds:(NSString *)app {
+  NSDictionary<NSString *, NSString *> *folders = self.folders;
+  NSString *products = [folders[@"products"] stringByAppendingString:@"/"], *platform = folders[@"platform"];
+  return products && [app hasPrefix:products] && (!platform.length || [platform isEqualToString:[NSBundle bundleWithPath:app].infoDictionary[@"DTPlatformName"] ?: platform]);
 }
 
 - (NSString *)database {
@@ -419,7 +443,7 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
 }
 
 - (NSString *)changedBesidesSwiftSince:(NSDate *)started {
-  NSDate *built = SRModified([self file:@"built"]) ?: started, *seen = [built earlierDate:started];
+  NSDate *seen = [_began ?: started earlierDate:started];
   NSDictionary<NSString *, NSDictionary *> *written = self.written;
   NSDictionary<NSString *, NSDate *> *changes = self.changesOfInputs;
   for (NSString *file in changes) {
@@ -429,6 +453,11 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
     }
   }
   return [_state[@"edited"] length] ? _state[@"edited"] : [self changedInProject:YES];
+}
+
+- (BOOL)lacks:(NSString *)source {
+  NSArray<NSString *> *names = _state[@"project"][@"listings"][Real(source.stringByDeletingLastPathComponent)];
+  return names && ![names containsObject:source.lastPathComponent];
 }
 
 - (NSString *)touchedAgain {
@@ -521,5 +550,6 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
               @"environment" : self.scripts.count ? Variables() : @{}, @"unrepeatable" : unrepeatable ?: During(edited ?: touched.firstObject) ?: @"",
               @"touched" : touched, @"edited" : During(edited) ?: @"" };
   [_state writeToFile:[self file:@"state.plist"] atomically:YES];
+  [self.folders writeToFile:[self file:@"folders.plist"] atomically:YES];
 }
 @end
