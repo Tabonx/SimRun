@@ -16,6 +16,10 @@ typedef struct {   // SpringBoard's SBWindowControlsLayout; all zero: a full-scr
   CGPoint origin;
 } SRWindowControls;
 
+typedef struct {
+  double topLeft, bottomLeft, bottomRight, topRight;
+} SRCorners;
+
 extern void *xpc_make_serialization(xpc_object_t object, size_t *size);
 
 @interface NSObject (SRShell)
@@ -23,6 +27,7 @@ extern void *xpc_make_serialization(xpc_object_t object, size_t *size);
 - (CGRect)bounds;
 + (id)coder;
 - (void)encodeObject:(id)object forKey:(NSString *)key;
+- (void)encodeCollection:(id)collection forKey:(NSString *)key;
 - (xpc_object_t)createMessage;
 + (id)sb_thisDeviceDisplayEdgeInfo;
 + (id)sb_thisDeviceDisplayShape;
@@ -44,6 +49,32 @@ extern void *xpc_make_serialization(xpc_object_t object, size_t *size);
 + (id)barSizeClassResolverForScreenType:(NSUInteger)type isPhone:(BOOL)phone systemProvidesVerticalBars:(BOOL)vertical;   // iOS 27.3
 + (id)barAlignmentsResolverForWindowControlsLayout:(SRWindowControls)controls supportsSolariumSafeAreas:(BOOL)solarium
                                         screenType:(NSUInteger)type;
+// iPhone Duo
+- (id)initWithFixedUserInterfaceSizeClass:(long)sizeClass;
+- (id)sbh_initWithCornerMetrics:(SRCorners)corners;
+- (id)_initWithWindowScene:(id)scene;
+- (CGRect)frameForSensorRegionInBounds:(CGRect)bounds orientation:(long)orientation prefersHorizontalStatusBar:(BOOL)horizontal;
++ (CGRect)statusBarOcclusionRectForWindowScene:(id)scene interfaceOrientation:(long)orientation screenType:(NSUInteger)type
+    statusBarHidden:(BOOL)hidden statusBarAxis:(NSUInteger)axis inReferenceSpace:(BOOL)reference;
++ (id)regionWithIdentifier:(NSString *)identifier referenceFrame:(CGRect)frame type:(NSUInteger)type;
+@end
+
+// What SpringBoard asks its window scene to find what of the screen is covered.
+@interface SRWindowScene : NSObject
+@property CGRect _referenceBounds;
+@property CGRect covered;   // by the status bar; empty: as much as SpringBoard reserves for it
+@end
+@implementation SRWindowScene
+- (CGRect)_boundsForInterfaceOrientation:(long)orientation {
+  CGSize size = self._referenceBounds.size;
+  return CGRectMake(0, 0, orientation > 2 ? size.height : size.width, orientation > 2 ? size.width : size.height);
+}
+- (id)statusBarManager {
+  return self;
+}
+- (CGRect)occlusionFrameForStatusBar:(id)bar {
+  return _covered;
+}
 @end
 
 static id Coder;
@@ -56,10 +87,27 @@ static id Ask(NSString *key, id (^question)(void)) {
   } @catch (NSException *e) {
     fprintf(stderr, "[simshell] %s: %s\n", key.UTF8String, e.reason.UTF8String);
   }
-  if (answer) {
+  if ([answer isKindOfClass:NSArray.class]) {
+    [Coder encodeCollection:answer forKey:key];
+  } else if (answer) {
     [Coder encodeObject:answer forKey:key];
   }
   return answer;
+}
+
+// The screen, its camera and the status bar, as SBSceneRegionsUpdater has them on an iPhone Duo.
+static NSArray *Regions(CGRect screen, NSUInteger type, long orientation, BOOL statusBarHidden) {
+  CGRect camera = [[[NSClassFromString(@"SBSystemApertureLayoutMetrics") alloc] _initWithWindowScene:nil]
+      frameForSensorRegionInBounds:screen orientation:1 prefersHorizontalStatusBar:NO];
+  SRWindowScene *scene = [SRWindowScene new];
+  scene._referenceBounds = screen;
+  scene.covered = statusBarHidden ? camera : CGRectZero;
+  CGRect bar = [NSClassFromString(@"SBSafeAreaResolverUtility") statusBarOcclusionRectForWindowScene:scene interfaceOrientation:orientation
+      screenType:type statusBarHidden:statusBarHidden statusBarAxis:1 inReferenceSpace:YES];
+  Class region = NSClassFromString(@"_UISceneRegion");
+  return @[ [region regionWithIdentifier:@"com.apple.springboard.cover" referenceFrame:screen type:2],
+            [region regionWithIdentifier:@"com.apple.springboard.coverCamera" referenceFrame:camera type:1],
+            [region regionWithIdentifier:@"com.apple.springboard.statusBarOcclusion" referenceFrame:bar type:1] ];
 }
 
 // Without the page of "implemented in both" warnings SpringBoard's frameworks make objc print.
@@ -141,6 +189,20 @@ int main(int argc, char **argv) {
       Ask(SR_SHELL_BAR_POSITIONS, ^{
         return [bars barPositionResolverForScreenType:type preferredLandscapeBarPosition:0 isPhone:phone isVerticallyCompact:NO isContinuityDisplay:NO];
       });
+      Ask(SR_SHELL_CORNERS, ^{
+        SRCorners (*corners)(NSUInteger) = dlsym(RTLD_DEFAULT, "SBHDisplayCornerMetricsForScreenType");
+        return corners ? [[NSClassFromString(@"BSCornerRadiusConfiguration") alloc] sbh_initWithCornerMetrics:corners(type)] : nil;
+      });
+      Ask(SR_SHELL_WIDTH_CLASS, ^{
+        return [[NSClassFromString(@"_UIUserInterfaceSizeClassResolver") alloc] initWithFixedUserInterfaceSizeClass:1 /* compact */];
+      });
+      for (long orientation = 1; orientation <= 4; orientation++) {
+        for (int hidden = 0; hidden <= 1; hidden++) {
+          Ask([NSString stringWithFormat:SR_SHELL_REGIONS, orientation, hidden], ^{
+            return Regions(screen, type, orientation, hidden);
+          });
+        }
+      }
     }
     Ask(SR_SHELL_BAR_SIZES, ^{
       if ([bars respondsToSelector:@selector(barSizeClassResolverForScreenType:isPhone:systemProvidesVerticalBars:)]) {
