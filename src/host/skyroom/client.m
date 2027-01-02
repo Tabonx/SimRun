@@ -462,6 +462,12 @@ double NumberFrom(NSString *s) {
   return [scanner scanDouble:&d] && scanner.atEnd ? d : NAN;
 }
 
+NSData *Input(NSString *file) {
+  // Foundation's reading of a whole file refuses a pipe such as the shell's <(...)
+  NSFileHandle *from = [file isEqual:@"-"] ? NSFileHandle.fileHandleWithStandardInput : [NSFileHandle fileHandleForReadingAtPath:file];
+  return [from readDataToEndOfFileAndReturnError:nil];
+}
+
 NSString *AbsolutePath(NSString *p) {
   char real[PATH_MAX];
   if (p.length && realpath(p.fileSystemRepresentation, real)) {

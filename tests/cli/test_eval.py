@@ -270,6 +270,18 @@ class Scripts(unittest.TestCase):
                 done = subprocess.run([SANDBOX, "eval", *args], stdin=stdin, capture_output=True, text=True, timeout=30)
                 self.assertEqual((done.returncode, done.stdout), (2, ""), done.stderr)
 
+    def test_reads_a_script_from_a_pipe_of_the_shell(self):
+        reading, writing = os.pipe()
+        os.write(writing, b"return 'piped'")
+        os.close(writing)
+        self.addCleanup(os.close, reading)
+        done = subprocess.run([SANDBOX, "eval", "FailTest", "-f", f"/dev/fd/{reading}"], pass_fds=[reading], capture_output=True, text=True, timeout=30)
+        self.assertEqual((done.returncode, done.stdout), (0, "piped\n"), done.stderr)
+        for path in ("/nowhere.js", "/"):
+            with self.subTest(path):
+                done = skyroom("eval", "FailTest", "-f", path)
+                self.assertEqual((done.returncode, done.stderr), (1, f"skyroom: cannot read {path}\n"))
+
     def test_changes_a_layer_or_says_why_not(self):
         layer = re.search("#([0-9]+) [(]UITransitionView", skyroom("inspect", "FailTest").stdout)[1]
         self.assertEqual(skyroom_json("inspect", "FailTest", "--set", layer, "opacity=0.5"), (0, {"set": True}))

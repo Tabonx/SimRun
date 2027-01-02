@@ -40,7 +40,7 @@ int Eval(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
     if (!file) {
       return Usage();
     }
-    NSData *data = [file isEqualToString:@"-"] ? [NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile] : [NSData dataWithContentsOfFile:file];
+    NSData *data = Input(file);
     if (!data) {
       return Fail(@"cannot read %@", file);
     }

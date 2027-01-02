@@ -436,6 +436,19 @@ static BOOL SRHidesSiblings(UIView *v) {
   return hides && !SRHoldsPageBubble(v);
 }
 
+BOOL SRIsBehind(UIView *v) {
+  for (; v.superview; v = v.superview) {
+    UIView *shown = v;
+    for (UIView *k in SRSubviews(v.superview)) {
+      shown = SRHidesSiblings(k) ? k : shown;
+    }
+    if (shown != v) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 // Whether v, or a view in it, is a plain color all over the screen.
 static BOOL SRFills(UIView *v, CGRect screen) {
   if (SRHidden(v) || v.alpha < 1 || !CGRectContainsRect(UIAccessibilityConvertFrameToScreenCoordinates(v.bounds, v), screen)) {
@@ -832,6 +845,9 @@ void SRInstallAXBindings(JSValue *native) {
   };
   ax[@"touchSize"] = ^JSValue *(NSString *ref, double most) {
     return SRToJS(SRTouchSize(SRElementFor(ref), most));
+  };
+  ax[@"isOnKeyboard"] = ^BOOL(NSString *ref) {
+    return SRIsOnKeyboard(SRElementFor(ref));
   };
   // scrollIntoView(ref, again): false if the element is gone or nothing could scroll it
   ax[@"scrollIntoView"] = ^BOOL(NSString *ref, BOOL again) {

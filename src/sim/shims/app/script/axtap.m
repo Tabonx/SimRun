@@ -304,6 +304,17 @@ NSDictionary *SRTouchSize(id e, CGFloat most) {
   return @{ @"width": @(reach(-1, 0) + reach(1, 0) + 1), @"height": @(reach(0, -1) + reach(0, 1) + 1) };
 }
 
+BOOL SRIsOnKeyboard(id e) {
+  for (UIView *v = SRViewOf(e); v; v = v.superview) {
+    for (NSString *own in @[ @"UIKeyboard", @"UIKeyboardDockView", @"TUIPredictionView" ]) {
+      if ([v isKindOfClass:NSClassFromString(own)]) {
+        return YES;
+      }
+    }
+  }
+  return NO;
+}
+
 static BOOL SRInTransition(UIViewController *vc, NSHashTable *seen) {
   if (!vc || [seen containsObject:vc]) {   // in SpringBoard one can be presented by its own child
     return NO;

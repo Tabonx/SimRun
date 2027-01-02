@@ -111,5 +111,28 @@ await app.scrollTo(get('row', 'Roll 50'));
 await get('row', 'Roll 50').tap();
 await expect(get('row', 'Roll 50')).toBeSelected();
 
+// ---- tabs that the app shows itself, in a view that AppKit still takes for its own tabs
+const { send } = objc, tabs = send(send('NSTabView', 'alloc'), 'init'), segments = send(send('NSSegmentedControl', 'alloc'), 'init');
+send(tabs, 'setTabViewType:', 6);
+send(tabs, 'setFrame:', { x: 20, y: 20, width: 260, height: 120 });
+send(segments, 'setSegmentCount:', 2);
+for (const [i, name] of ['Info', 'Outline'].entries()) {
+  const item = send(send('NSTabViewItem', 'alloc'), 'initWithIdentifier:', name);
+  send(item, 'setLabel:', name);
+  send(tabs, 'addTabViewItem:', item);
+  send(segments, 'setLabel:forSegment:', name, i);
+}
+const areTabs = send(segments, 'respondsToSelector:', 'setRole:');   // from macOS 27
+if (areTabs) {
+  send(segments, 'setRole:', 1);
+}
+send(segments, 'setFrame:', { x: 0, y: 0, width: 200, height: 30 });
+send(tabs, 'addSubview:', segments);
+await open('window:', { title: 'Tabs' });
+send(send(send(send('NSApplication', 'sharedApplication'), 'keyWindow'), 'contentView'), 'addSubview:', tabs);
+const outline = get(areTabs ? 'tab' : 'radio', 'Outline');
+await outline.tap();
+await (areTabs ? expect(outline).toBeSelected() : expect(outline).toBeChecked());
+
 await app.press('Meta+Alt+w');
 await expect(app.getByRole('window')).toHaveCount(0);

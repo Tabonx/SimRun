@@ -17,6 +17,8 @@ NSArray<UIWindow *> *SRWindows(void);
 NSArray *SROtherParts(id element);
 NSDictionary *SRTapPoint(id element);
 NSDictionary *SRTouchSize(id element, CGFloat most);
+// Whether it is iOS's own on the on-screen keyboard: a key, a suggestion or a button below. Not what the app puts above or in its place.
+BOOL SRIsOnKeyboard(id element);
 // The part of `r`, in the screen's coordinates, that `e` lets its content show in.
 CGRect SRSeenIn(id e, CGRect r);
 // The view a finger at p, a scene point, touches.
@@ -42,6 +44,8 @@ void SRRemoteRefresh(UIView *view, void (^done)(void));
 
 // ax.m: the elements of one window, for the process that shows it: { ref, name, value, id, traits, x, y, width, height }.
 NSArray<NSDictionary *> *SRElementsOfWindow(UIWindow *window);
+// Whether a view beside v, or beside one that it is in, hides it from accessibility, as an open menu hides the page.
+BOOL SRIsBehind(UIView *v);
 
 // Each part's native functions, which platform.m adds to `native`.
 void SRInstallUIBindings(JSValue *native);        // ui.m: touches, keys, text, frame count, screen, view dump

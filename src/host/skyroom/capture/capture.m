@@ -40,7 +40,8 @@ static NSString *const kRead = @"(states => {"
   "})";
 
 static NSArray<NSDictionary *> *ReadStates(NSString *file, NSString **problem) {
-  NSString *source = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil];
+  NSData *data = Input(file);
+  NSString *source = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
   if (!source) {
     *problem = [NSString stringWithFormat:@"cannot read %@", file];
     return nil;

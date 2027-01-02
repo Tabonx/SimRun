@@ -44,7 +44,7 @@ const look = async () => {
     const e = smallestFirst.find(e => holds(e.visibleFrame, middle(text)));
     found.get(e)?.add(faint(e, text)).add(cut(e, text));
   }
-  return all.flatMap(e => [...found.get(e)].filter(Boolean).map(problem => `app.${internal.locatorOf(e, elements)} ${problem}`));
+  return all.filter(e => !native.ax.isOnKeyboard(e.ref)).flatMap(e => [...found.get(e)].filter(Boolean).map(problem => `app.${internal.locatorOf(e, elements)} ${problem}`));
 };
 
 internal.audit = async () => {

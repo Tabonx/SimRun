@@ -219,7 +219,7 @@ void SRInstallUIBindings(JSValue *native) {
   };
   // beyond(): of what scrolls in the middle of the screen, where all its content is { left, right, top, bottom }, where it shows
   // { seenTop, seenBottom }, how far it can go { above, below }, and how many rows a list has there { rowsAbove, rowsBelow }; undefined
-  // if nothing does. A text and a wheel are one element each, so it is what scrolls around them.
+  // if nothing does, or only what a menu hides. A text and a wheel are one element each, so it is what scrolls around them.
   ui[@"beyond"] = ^JSValue *(void) {
     CGRect screen = SRScenesScreen().bounds;
     CGPoint middle = CGPointMake(CGRectGetMidX(screen), CGRectGetMidY(screen));
@@ -227,7 +227,7 @@ void SRInstallUIBindings(JSValue *native) {
     CGFloat above, below;
     UIScrollView *up = SRScrollViewToward(UIRectEdgeTop, views, &above), *down = SRScrollViewToward(UIRectEdgeBottom, views, &below);
     UIScrollView *s = below ? down : up;
-    if (!s) {
+    if (!s || SRIsBehind(s)) {
       return SRToJS(nil);
     }
     CGRect r = [s convertRect:(CGRect){ .size = s.contentSize } toView:nil], seen = [s convertRect:s.bounds toView:nil];
