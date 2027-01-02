@@ -345,6 +345,15 @@ final class SpringBoardTests: XCTestCase {
     }
 
     @MainActor
+    func testURLOpensTheApp() {
+        app.buttons["Taps: 0"].tap()
+        XCTAssertTrue(app.buttons["Taps: 1"].waitForExistence(timeout: 5))
+        app.open(URL(string: "around://cake")!)
+        XCTAssertTrue(app.staticTexts["url around://cake"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Taps: 0"].exists)
+    }
+
+    @MainActor
     func testIconOnTheHomeScreenOpensTheApp() {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
