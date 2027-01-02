@@ -68,7 +68,7 @@ class Locator {
     if (!wantsViews || native.ax.menuBar) {
       return { elements, found };
     }
-    elements = internal.nodes(await internal.collect({ behind, views: true }));
+    elements = internal.nodes(internal.noted(native.ax.collect(behind, true)));
     return { elements, found: this._select(elements) };
   }
   _inside(inner) {

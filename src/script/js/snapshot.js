@@ -87,13 +87,8 @@ const takeOverRefs = fresh => {
   }
 };
 
-// Every element, on screen or not (records as ax.m describes them), or of a macOS app the items of its menu bar;
-// with `behind` also those that something modal hides, with `views` each with the views around it. Call internal.ready() first.
-internal.collect = async ({ menuBar = false, behind = false, views = false } = {}) => {
-  let elements = menuBar ? native.ax.menuBar() : native.ax.collect(behind, views);
-  if (!menuBar && await new Promise(resolve => native.ax.refresh(internal.webpageSource, () => resolve(true)) || resolve(false))) {
-    elements = native.ax.collect(behind, views);
-  }
+// Names elements that were made anew by the refs they had, and remembers what each looks like.
+internal.noted = elements => {
   const all = internal.withParts(elements), fresh = all.filter(e => !seen.has(e.ref));
   if (fresh.length && seen.size) {
     takeOverRefs(fresh);
@@ -102,6 +97,16 @@ internal.collect = async ({ menuBar = false, behind = false, views = false } = {
     seen.set(e.ref, { role: e.role, name: e.name, id: e.id, row: e.row, window: windowOf(e) });
   }
   return elements;
+};
+
+// Every element, on screen or not (records as ax.m describes them), or of a macOS app the items of its menu bar;
+// with `behind` also those that something modal hides. Call internal.ready() first.
+internal.collect = async ({ menuBar = false, behind = false } = {}) => {
+  let elements = menuBar ? native.ax.menuBar() : native.ax.collect(behind);
+  if (!menuBar && await new Promise(resolve => native.ax.refresh(internal.webpageSource, () => resolve(true)) || resolve(false))) {
+    elements = native.ax.collect(behind);
+  }
+  return internal.noted(elements);
 };
 
 // What a locator looks through: the elements in reading order, and before what is in it each container, as a record like

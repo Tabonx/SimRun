@@ -33,6 +33,19 @@
 - (NSInteger)accessibilityElementCount { return 0; }
 - (id)accessibilityElementAtIndex:(NSInteger)index { return @[][index]; }
 @end
+@interface Board : UIView @property NSArray *made; @end   // makes its elements anew for each look
+@implementation Board
+- (NSArray *)accessibilityElements {
+    NSMutableArray *made = [NSMutableArray array];
+    for (NSString *name in @[@"Chalk", @"Sponge"]) {
+        UIAccessibilityElement *e = [[UIAccessibilityElement alloc] initWithAccessibilityContainer:self];
+        e.accessibilityLabel = name;
+        e.accessibilityFrameInContainerSpace = self.bounds;
+        [made addObject:e];
+    }
+    return self.made = made;
+}
+@end
 @interface SD : UIResponder <UIWindowSceneDelegate> @property (nonatomic, strong) UIWindow *window;
 @end
 @implementation SD
