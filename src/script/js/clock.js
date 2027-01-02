@@ -28,11 +28,6 @@ const spanOf = t => {
   return t.split(':').reduce((s, part) => s * 60 + +part, 0) * 1000;
 };
 
-const setRate = rate => {
-  native.clock.setRate(rate);
-  native.ui.drawHeld();
-};
-
 internal.clock = {
   now: own(() => new Date(native.clock.now())),
   // 0: manual
@@ -50,12 +45,15 @@ internal.clock = {
     native.clock.setDate(dateOf(date), false);
     await internal.waitForIdle();
   }),
-  pause: own(() => setRate(0)),
+  pause: own(() => {
+    native.clock.setRate(0);
+    native.ui.draw();
+  }),
   resume: own((rate = 1) => {
     if (!(rate > 0)) {
       throw new Error(`Not a speed: ${rate}`);
     }
-    setRate(rate);
+    native.clock.setRate(rate);
   }),
   timers: own((within = 60000) => native.clock.timers(spanOf(within)).map(t => ({ ...t, in: t.in * 1000 }))),
 };

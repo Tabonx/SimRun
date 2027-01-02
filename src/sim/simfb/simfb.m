@@ -500,7 +500,7 @@ static void free_spare_surfaces(void) {
     gEmptied = gNewest;
   }
 }
-static void redraw_everything(void) {
+EXPORT void SkyRoomFBRedraw(void) {
   CAWindowServerDisplay *display = [NSClassFromString(@"CAWindowServer") serverIfRunning].displays[atomic_load(&gInnerInUse)];
   display.grayscale = display.grayscale;
 }
@@ -519,7 +519,7 @@ static void watch_for_stillness(uint64_t ms) {
     }
     [gPresenting unlock];
     if (redraw) {
-      redraw_everything();   // waits for a frame that is being presented: not with the lock
+      SkyRoomFBRedraw();   // waits for a frame that is being presented: not with the lock
       [gPresenting lock];
       if (gShownAt == last) {
         gMotion = kRedrawing;

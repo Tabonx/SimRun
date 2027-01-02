@@ -170,6 +170,13 @@ void SRRenderWatched(void) {
   }
 }
 
+void SRRenderDraw(void) {
+  void (*redraw)(void) = framebuffer_function("SkyRoomFBRedraw");
+  if (!SRRenderDrawHeld() && redraw) {
+    redraw();
+  }
+}
+
 BOOL SRRenderMoves(void) {
   bool (*moves)(void) = framebuffer_function("SkyRoomFBMoves");
   return moves && moves();

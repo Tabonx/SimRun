@@ -273,8 +273,8 @@ void SRInstallUIBindings(JSValue *native) {
     late += SRRenderIsLate();
     return count ? (double)count(SRTextBlink()) + late : -1;
   };
-  ui[@"drawHeld"] = ^{
-    SRRenderDrawHeld();
+  ui[@"draw"] = ^{
+    SRRenderDraw();
   };
   // transitioning(): a presentation, push or dismissal is running (axtap.m), the scene's settings are changing, or the status
   // bar isn't in its color yet;
