@@ -833,6 +833,9 @@ void SRInstallAXBindings(JSValue *native) {
   ax[@"touchSize"] = ^JSValue *(NSString *ref, double most) {
     return SRToJS(SRTouchSize(SRElementFor(ref), most));
   };
+  ax[@"isOnKeyboard"] = ^BOOL(NSString *ref) {
+    return SRIsOnKeyboard(SRElementFor(ref));
+  };
   // scrollIntoView(ref, again): false if the element is gone or nothing could scroll it
   ax[@"scrollIntoView"] = ^BOOL(NSString *ref, BOOL again) {
     id e = SRElementFor(ref);

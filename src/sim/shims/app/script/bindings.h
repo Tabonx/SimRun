@@ -17,6 +17,8 @@ NSArray<UIWindow *> *SRWindows(void);
 NSArray *SROtherParts(id element);
 NSDictionary *SRTapPoint(id element);
 NSDictionary *SRTouchSize(id element, CGFloat most);
+// Whether it is iOS's own on the on-screen keyboard: a key, a suggestion or a button below. Not what the app puts above or in its place.
+BOOL SRIsOnKeyboard(id element);
 // The part of `r`, in the screen's coordinates, that `e` lets its content show in.
 CGRect SRSeenIn(id e, CGRect r);
 // The view a finger at p, a scene point, touches.

@@ -143,6 +143,7 @@ measuring Apple's own apps.
 - On a screen that never stands still it looks twice and keeps what it finds both times, as a text that fades in is faint for a moment.
 - **Covered elements and equal names** are left out: in Apple's apps nearly all of those were rows below a bar and the like.
   So are controls that overlap: the tabs of iOS do, and a row does with a button at its end.
+- **The on-screen keyboard** is iOS's, and its empty suggestions are buttons without a name. What the app puts above or in its place counts.
 - Not found: a text cut without "…" or in its second line, and a contrast that `inspect --at` calls unknown.
 - Apple's `performAccessibilityAudit()` needs a service outside the app and Vision's models. What of it is in the app (`UIAccessibility`) finds cut
   texts on iOS, but macOS doesn't have it.

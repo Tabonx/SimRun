@@ -930,6 +930,9 @@ void SRMacInstallAX(JSValue *ax) {
   ax[@"touchSize"] = ^id(void) {   // a pointer hits what a finger doesn't
     return nil;
   };
+  ax[@"isOnKeyboard"] = ^BOOL(void) {
+    return NO;
+  };
   ax[@"tapPoint"] = ^JSValue *(NSString *ref, CGRect seen) {
     id e = SRElementFor(ref);
     return SRToJS(e ? TapPoint(e, seen) : nil);

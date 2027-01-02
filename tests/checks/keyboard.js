@@ -98,4 +98,12 @@ objc.send(defaults, 'setDouble:forKey:', 4, 'hold');
 app.setDefaultTimeout(500);
 await key('a').tap({ timeout: 20000 });
 await expect(field('plain')).toHaveValue('a');
+
+// a suggestion is a button without a name until there are words, but what the app puts above the keys needs one
+await focus('accessory', '\\d+');
+await expect(key('q')).toBeVisible();
+expect(await app.audit()).toEqual([]);
+const bar = objc.send(objc.send(objc.send('UIApplication', 'sharedApplication'), 'keyWindow'), 'firstResponder');
+objc.send(objc.send(objc.send(objc.send(bar, 'inputAccessoryView'), 'subviews'), 'firstObject'), 'setAccessibilityLabel:', '');
+expect((await app.audit()).join('\n')).toMatch(/^app\..* has no name for VoiceOver$/);
 return 'no keyboard, the app\'s own input views work, and so does the on-screen keyboard';
