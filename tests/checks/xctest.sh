@@ -3,7 +3,7 @@
 # check: own-server=ui-apps,ui-alerts,ui-around,ui-location,ui-keyboard,jump-around timeout=600 parts=bundle,cases,crashes,mac,mac-ui,ui-taps,ui-apps,ui-screen,ui-alerts,ui-around,ui-location,ui-keyboard,ui-other,jump,jump-around slow=ui-alerts,ui-around,jump-around any-runtime=mac,mac-ui macos=mac,mac-ui
 # check: covers=src/host/skyroom/test/,src/sim/shims/xctest/ covers=crashes:src/host/skyroomd/crash/
 # check: covers=ui-keyboard:src/sim/shims/app/keyboard/,src/sim/shims/app/textinput/,tests/apps/keyboardtest/ covers=ui-apps:src/sim/shims/app/springboard/
-# check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m
+# check: covers=ui-around:src/sim/shims/app/springboard/banners.m covers=jump:src/sim/shims/determinism/jump.m,src/sim/shims/app/webkit/webkit.m
 # check: covers=jump-around:src/sim/shims/determinism/jump.m
 # check: covers=mac:src/mac/xctest/,src/mac/mac,src/mac/hide.m,src/mac/entitlements.m,src/host/closed/,src/host/skyroomd/server/mac.m,src/host/skyroomd/apps/maccopy,src/host/skyroomd/isolation/,tests/mac/,tests/apps/mactest/
 # check: covers=mac-ui:src/mac/,src/host/skyroomd/server/mac.m,tests/mac/,tests/apps/mactest/
@@ -45,6 +45,7 @@ failed LegacyTests/testThrows()
 skipped LegacyTests/testSkips()
 expected failure LegacyTests/testExpectedFailure()
 passed LegacyTests/testAwaits()
+skipped LegacyTests/testTextThatAPageAddsLater()
 passed LegacyTests/testOfALinkedModule()
 failed LinkedTests/fails()
 passed LinkedTests/takes(number:)
@@ -123,7 +124,7 @@ grep -q "UnitTests.xctest is in a folder that macOS guards" $work/refused || fai
 python3 -c '
 import sys, xml.etree.ElementTree as x
 s = x.parse(sys.argv[1]).getroot()[0]
-sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("47", "9", "23", 47))' $work/junit.xml || fail "the JUnit report"
+sys.exit((s.get("tests"), s.get("failures"), s.get("skipped"), len(s)) != ("48", "9", "24", 48))' $work/junit.xml || fail "the JUnit report"
 fi
 
 if part cases; then
@@ -429,11 +430,15 @@ fi
 # one of each kind of wait that the clock leaves out: for an element, an animation, a gesture, another app, another process
 if part jump; then
 ui "taps on a clock that jumps" 1 --jobs 2 --clock jump -- 'passed SUIUITests/testStepperCounts()' 'passed SUIUITests/testSwipeFromTheEdgeGoesBack()' \
-  'passed SUIUITests/testRotation()' 'passed SUIUITests/testBackgroundAndBack()' 'passed SUIUITests/testWebContent()' 'failed SUIUITests/testFails()'
+  'passed SUIUITests/testRotation()' 'passed SUIUITests/testBackgroundAndBack()' 'passed SUIUITests/testWebContent()' 'failed SUIUITests/testFails()' \
+  'passed SUIUITests/testTextThatAPageAddsLater()' 'passed SUIUITests/testWaitsNoLongerThanItMust()' \
+  'passed SUIUITests/testFindsWhatComesShortlyBeforeTheTimeout()'
 python3 -c '
 import json, sys
 [took] = [r["duration"] for r in map(json.loads, open(sys.argv[1])) if r.get("test") == "SUIUITests/testFails()"]
 sys.exit(took > 60)' $work/out || fail "a clock that ran ahead while XCTest slept after a launch"
+PAGE=1 check "a page in a test inside the app, on a clock that jumps" 0 "passed LegacyTests/testTextThatAPageAddsLater()" --clock jump \
+  --only LegacyTests/testTextThatAPageAddsLater build/xctest/SUI.app
 fi
 
 if part jump-around; then

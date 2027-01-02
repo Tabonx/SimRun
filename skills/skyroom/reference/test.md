@@ -15,8 +15,9 @@ skyroom test --clock jump --only MyAppTests/LoginTests --only OtherTests/testOne
   and "passed". With `--json` it goes to stderr. What the system's frameworks log is there only with `OS_ACTIVITY_DT_MODE=1`.
 - Give your run its own profile (`-p`) when other agents may be running tests too.
 - `-j 4` divides a target's tests among four processes. Leave it out when they share a server, a port or an account.
-- `--clock jump` skips the time in which tests and app only wait. Leave it out for tests of an animation, a WebSocket,
-  Network.framework or a script in a web page: they may give up early.
+- `--clock jump` skips the time in which tests and app only wait. Use it for UI tests: about half of one is a second after each
+  launch and the animation after each tap. While a web page is on the screen, time passes as usual. Leave it out for tests of an
+  animation, a WebSocket, Network.framework or a script in a page that isn't on the screen: they may give up early.
 - `waitForExistence` and other expectations look up to ten times a second, in Xcode once. A test that fails only here may have
   relied on that second: let it wait for what it uses next.
 - `--list` lists the tests, `--json` prints a line for each result.

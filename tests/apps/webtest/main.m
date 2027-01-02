@@ -1,4 +1,5 @@
 // WebTest — a WKWebView showing inline HTML (with JS) or a URL (argv[1], a file with its folder); logs navigation progress to stdout.
+// -decoded: the web view comes from an archive, as from a storyboard.
 // WEBTEST_DUMP=1: print the web view's layer tree 2 s after each finished navigation.
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
@@ -18,12 +19,18 @@ static CFTimeInterval gStart;
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.systemBackgroundColor;
     self.web = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:[WKWebViewConfiguration new]];
+    NSArray *args = NSProcessInfo.processInfo.arguments;
+    if ([args containsObject:@"-decoded"]) {
+        NSData *archive = [NSKeyedArchiver archivedDataWithRootObject:self.web requiringSecureCoding:NO error:nil];
+        NSKeyedUnarchiver *nib = [[NSKeyedUnarchiver alloc] initForReadingFromData:archive error:nil];
+        nib.requiresSecureCoding = NO;
+        self.web = [nib decodeObjectForKey:NSKeyedArchiveRootObjectKey];
+    }
     self.web.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.web.navigationDelegate = self;
     self.web.UIDelegate = self;
     [self.view addSubview:self.web];
-    NSArray *args = NSProcessInfo.processInfo.arguments;
-    NSString *url = args.count > 1 && [args[1] containsString:@"://"] ? args[1] : nil;
+    NSString *url = args.count > 1 && [args[1] containsString:@":"] ? args[1] : nil;
     if ([url hasPrefix:@"file:"]) {
         NSURL *file = [NSURL URLWithString:url];
         [self.web loadFileURL:file allowingReadAccessToURL:file.URLByDeletingLastPathComponent];

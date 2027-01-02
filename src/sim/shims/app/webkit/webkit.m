@@ -207,20 +207,14 @@ static BOOL on_screen(UIView *view) {
   }
   return view.window && CGRectIntersectsRect([view convertRect:view.bounds toView:nil], view.window.bounds);
 }
+static NSHashTable<UIView *> *gPages;
 static void watch_pages(void) {
-  static NSHashTable<UIView *> *pages;
-  pages = [NSHashTable weakObjectsHashTable];
+  gPages = [NSHashTable weakObjectsHashTable];
   gProcesses = [NSMutableSet set];
-  SEL sel = @selector(initWithFrame:configuration:);
-  SRForward(objc_getClass("WKWebView"), sel, init, id (*)(id, SEL, CGRect, id), ^id(id web, CGRect frame, id configuration) {
-    web = init(web, sel, frame, configuration);
-    [pages addObject:web];
-    return web;
-  });
   __block dispatch_block_t loaded;
   CFRunLoopObserverRef idle = CFRunLoopObserverCreateWithHandler(NULL, kCFRunLoopBeforeWaiting, true, LONG_MAX, ^(CFRunLoopObserverRef o, CFRunLoopActivity a) {
     BOOL shown = NO, loading = NO;
-    for (UIView *web in pages) {
+    for (UIView *web in gPages) {
       if (on_screen(web)) {
         shown = YES;
         loading = loading || [[web valueForKey:@"loading"] boolValue];
@@ -229,9 +223,11 @@ static void watch_pages(void) {
     for (NSNumber *pid in gProcesses) {
       SRWatchHelper(pid.intValue, shown);
     }
-    if (loading && !loaded) {
-      loaded = SRHoldClock("a web page", 60);
-    } else if (!loading && loaded) {
+    BOOL tested = getenv("SKYROOM_AUTOMATION_SUPPORT") || getenv("XCTestSessionIdentifier");   // by a UI test, or from inside
+    BOOL waits = loading || (shown && tested);
+    if (waits && !loaded) {
+      loaded = SRHoldClock("a web page", tested ? 1e6 : 60);
+    } else if (!waits && loaded) {
       loaded();
       loaded = nil;
     }
@@ -341,11 +337,13 @@ void SRWebKitStart(void) {
     SRForward(view, framed, withFrame, id (*)(id, SEL, CGRect, id), ^id(id made, CGRect frame, id configuration) {
       made = withFrame(made, framed, frame, configuration);
       SRLogPages(made);
+      [gPages addObject:made];
       return made;
     });
     SRForward(view, @selector(initWithCoder:), withCoder, id (*)(id, SEL, NSCoder *), ^id(id made, NSCoder *coder) {
       made = withCoder(made, @selector(initWithCoder:), coder);
       SRLogPages(made);
+      [gPages addObject:made];
       return made;
     });
   });

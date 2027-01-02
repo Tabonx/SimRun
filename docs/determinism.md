@@ -49,7 +49,8 @@ All is as on the Mac's clock, but while a script waits, no thread runs and no an
 - `skyroom test` has the runner and the app share a clock in a file they both map (`CLOCK_SHARED`). It stands still while a helper
   starts. SpringBoard is on it too, as the app draws its layers.
 - A web view's processes count as the app's while a page loads. Later a page's `setTimeout` and `fetch` take real time and aren't
-  seen. A WebSocket and Network.framework aren't watched.
+  seen, so in a test the clock doesn't jump while a page is on the screen. One that isn't there goes unseen. A WebSocket and
+  Network.framework aren't watched.
 
 ### Motion
 
