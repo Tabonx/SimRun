@@ -48,7 +48,7 @@ it. For pictures of all icons in all looks: `skyroom capture --icons` ([look.md]
 
 A web page, in a `WKWebView`, Safari's screen or a web sign-in, is in the snapshot like the rest of the screen, and `getByRole`
 finds, taps and fills what is on it. A `<select>` is a `combobox`, which opens a menu with its options as buttons. `web.evaluate(…)` runs
-JavaScript in the page.
+JavaScript in the page. Of taps in a row a page can lose some clicks without an error: after each tap, wait with `expect` for what it changes.
 
 Scripts that reach the page through `ios_webkit_debug_proxy`, such as Playwright's, work too. Give it
 `-s unix:$(skyroom webinspector MyApp)` instead of the simulator's `RWI_LISTEN_SOCKET`.
