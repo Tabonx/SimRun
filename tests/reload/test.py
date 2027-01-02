@@ -4,6 +4,7 @@ into itself and once as a framework) for iOS and macOS, and on SUI, which swiftc
 
 Usage: tests/reload/test.py [solo] [views] [duo] [cached] [sui] [watch] [mac] [build] [scripts] [trust] [rebuild]     builds them in build/reload, runs them in tools/sandbox, headless
 """
+import contextlib
 import hashlib
 import os
 import plistlib
@@ -12,6 +13,7 @@ import shlex
 import shutil
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -486,6 +488,12 @@ def build():
     skyroom_build(app, "compile error", FAILED, r"Library.swift:\d+:\d+: error: ")
     app.edit(LIBRARY, ("books.count) + 1)", "books.count))"))
     skyroom_build(app, "compile error, corrected")
+    app.edit(LIBRARY, ("public func title", "public func another() {}\n\npublic func title"))
+    with contextlib.closing(sqlite3.connect(next((app.project / "dd").rglob("build.db")), isolation_level=None)) as database:
+        database.execute("BEGIN EXCLUSIVE")
+        skyroom_build(app, "beside another build", FAILED, "(?s)database is locked.*The build failed")
+    skyroom_build(app, "after that other build")
+    same_as_xcodebuild("after that other build")
     for i, delay in enumerate((0.2, 0.5, 0.8, 1.2, 1.6)):
         app.edit(LIBRARY, ("public func title", f"public func other{i}() {{}}\n\npublic func title"))
         process = subprocess.Popen([SKYROOM, "build"], cwd=app.project, stdout=subprocess.DEVNULL)

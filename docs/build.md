@@ -15,8 +15,8 @@ second.
 - The protocol is in the source of [swift-build](https://github.com/swiftlang/swift-build). A frame is a channel, a length and
   msgpack. The service refuses a length that isn't in its shortest form.
 - The process ends after 10 idle minutes, or when memory runs out. The service takes 0.4 to 1.4 GB.
-- After a cancelled build the service remembers wrongly what it built and leaves out files that depend on a changed interface. So
-  it is started anew then, and when `xcodebuild` has built since.
+- After a cancelled build the service remembers wrongly what it built and leaves out files that depend on a changed interface. After
+  one that another build kept from its database it builds nothing any more. So it is started anew then, and when `xcodebuild` has built since.
 - The scripts that the scheme runs before and after a build are `xcodebuild`'s own work. It prints each with its environment, so
   after the first build `skyroom` runs them itself (`scripts.m`): in the same order, with the variables of the command that builds now and
   those that `xcodebuild` added, and with the same effect of a failure. If it shows only after those before the build that `xcodebuild` has

@@ -421,6 +421,9 @@ static void AddDiagnostic(NSDictionary *message, NSMutableArray<NSDictionary *> 
         if ([diagnostic[@"kind"] integerValue] > 0) {
           AddDiagnostic(diagnostic, diagnostics);
         }
+        if ([diagnostic[@"kind"] integerValue] == 2 && diagnostic[@"locationContext"][@"global"]) {   // another build has its database: it ends with status 0
+          _cancelled = YES;
+        }
       } else if ([name isEqual:@"BUILD_CONSOLE_OUTPUT_EMITTED"]) {
         NSDictionary *output = JSON(message);
         if (output[@"taskID"] && output[@"data2"]) {
@@ -434,7 +437,7 @@ static void AddDiagnostic(NSDictionary *message, NSMutableArray<NSDictionary *> 
           [failed addObject:[[NSString alloc] initWithData:said encoding:NSUTF8StringEncoding] ?: @""];
         }
       } else if ([name isEqual:@"BUILD_OPERATION_ENDED"]) {
-        result = @{ @"status" : JSON(message)[@"status"] ?: @1, @"diagnostics" : diagnostics, @"failed" : failed };
+        result = @{ @"status" : _cancelled ? @1 : JSON(message)[@"status"] ?: @1, @"diagnostics" : diagnostics, @"failed" : failed };
       } else if ([name isEqual:@"ERROR"]) {
         result = @{ @"problem" : [NSString stringWithFormat:@"the build service says: %@", message[1]] };
       }
