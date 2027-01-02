@@ -29,6 +29,21 @@ skyroom test --clock jump --only MyAppTests/LoginTests --only OtherTests/testOne
   130° and 180° and reads as that angle. Other devices have no `hinge`. SpringBoard is there only at 0°, and the phone can't be folded
   while the Home Screen or an alert of iOS is up.
 
+## Which changed lines no test ran
+
+Add `-enableCodeCoverage YES` to the build (the first time it compiles everything again) and `--coverage` to the tests, in the project's folder:
+
+```
+Tests ran 2 of the 6 changed lines of code, but not:
+  Kit/Grade.swift:3  return "hard"
+  Kit/Grade.swift:12-14  func level(_ ascent: Int) -> Int {
+  Kit/Left.swift isn't in this build, or has no code
+```
+
+- It compares with the last commit. `--since origin/main` adds what the branch has committed.
+- Lines that only a test of another target runs count as missed when `--only` leaves it out.
+- It doesn't look into submodules. Without git it prints how many lines of each file ran. `--json` has it all in `summary.coverage`.
+
 ## Tests of a Swift package
 
 ```bash
