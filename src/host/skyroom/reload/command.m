@@ -421,7 +421,11 @@ static NSDate *CompiledAt(NSString *object) {
     if (gJSON) {
       PrintJSON(@{ @"files" : @[] });
     } else {
+      NSString *touched = _recording.touchedAgain;
       Print(_recording ? @"Nothing changed since the last build or reload." : @"Nothing changed in the app's Swift files since the last build or reload.");
+      if (touched) {
+        Print([NSString stringWithFormat:@"%@ changed during each of the last two builds: if you edited it, run `skyroom build` and `skyroom relaunch %d`.", touched, _pid]);
+      }
     }
     return kOK;
   }

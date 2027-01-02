@@ -30,6 +30,10 @@ static NSString *State(NSString *path) {
   return [Names(path) componentsJoinedByString:@"/"] ?: Digest(path);
 }
 
+static NSString *During(NSString *path) {
+  return [path.lastPathComponent stringByAppendingString:@" changed during the last build"];
+}
+
 static NSString *Real(NSString *path) {
   char real[PATH_MAX];
   return realpath(path.fileSystemRepresentation, real) ? @(real) : path.stringByStandardizingPath;
@@ -91,6 +95,7 @@ static void AddSettings(NSString *file, NSMutableDictionary<NSString *, NSString
 
 @implementation SRRecording {
   NSDictionary *_state, *_session;
+  NSArray<NSString *> *_touchedBefore;
 }
 
 - (NSString *)file:(NSString *)name {
@@ -238,6 +243,7 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"state.plist"] error:nil];
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"messages.plist"] error:nil];
   [NSFileManager.defaultManager removeItemAtPath:[self file:@"failed"] error:nil];
+  _touchedBefore = _state[@"touched"];
   _state = nil;
   _messages = nil;
 }
@@ -422,7 +428,11 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
       return [file.lastPathComponent stringByAppendingString:@" changed"];
     }
   }
-  return [self changedInProject:YES];
+  return [_state[@"edited"] length] ? _state[@"edited"] : [self changedInProject:YES];
+}
+
+- (NSString *)touchedAgain {
+  return [[_state[@"touched"] firstObject] lastPathComponent];
 }
 
 // The project's files that aren't Swift, from the description the service has just built from.
@@ -488,7 +498,8 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
     [self forget];
     return;
   }
-  NSString *derived = Real(_request[@"parameters"][@"arenaInfo"][@"derivedDataPath"] ?: @"/"), *unrepeatable = [self unrepeatableIn:project], *touched = nil;
+  NSString *derived = Real(_request[@"parameters"][@"arenaInfo"][@"derivedDataPath"] ?: @"/"), *unrepeatable = [self unrepeatableIn:project], *edited = nil;
+  NSMutableArray<NSString *> *touched = [NSMutableArray array];
   if ([[self.scripts valueForKey:@"settings"] containsObject:@YES]) {   // the service reads them again, for a script they were recorded
     [project[@"contents"] addEntriesFromDictionary:project[@"settings"]];
   }
@@ -498,7 +509,8 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
     NSDate *changed = Changed(path);   // nil for a test plan that a scheme names in vain
     NSString *what = project[@"contents"][path] ? @"contents" : @"listings";
     if (!itself && changed && [changed compare:started] != NSOrderedAscending && ![before[what][path] ?: before[@"settings"][path] isEqual:project[what][path]]) {
-      touched = [path.lastPathComponent stringByAppendingString:@" changed during the last build"];
+      [touched addObject:path];
+      edited = [_touchedBefore containsObject:path] ? edited : path;
     }
   }
   NSString *products = _request[@"parameters"][@"arenaInfo"][@"buildProductsPath"] ?: @"";
@@ -506,7 +518,8 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
   NSDictionary *seen = @{ @"contents" : project[@"contents"], @"listings" : project[@"listings"], @"manifests" : project[@"manifests"] };
   _state = @{ @"project" : seen, @"inputs" : [self inputsIn:project derived:derived], @"service" : SRServicePath(), @"serviceModified" : SRModified(SRServicePath()),
               @"products" : products, @"testRuns" : [products stringsByAppendingPaths:testRuns ?: @[]],
-              @"environment" : self.scripts.count ? Variables() : @{}, @"unrepeatable" : unrepeatable ?: touched ?: @"" };
+              @"environment" : self.scripts.count ? Variables() : @{}, @"unrepeatable" : unrepeatable ?: During(edited ?: touched.firstObject) ?: @"",
+              @"touched" : touched, @"edited" : During(edited) ?: @"" };
   [_state writeToFile:[self file:@"state.plist"] atomically:YES];
 }
 @end

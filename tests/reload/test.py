@@ -798,7 +798,7 @@ def rebuild():
     check("compile error in the first build for testing, corrected: there is a test run", list(app.path.parent.parent.glob("*.xctestrun")) != [])
     skyroom_build(app, "the next build for testing", arguments=for_testing)
 
-    phase = f'{{isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; shellPath = /bin/sh; shellScript = "cp {MOTTO} {MOTTO}.new; [ ! -e edit.txt ] || cat edit.txt > {MOTTO}.new; rm -f edit.txt; mv {MOTTO}.new {MOTTO}"; files = (); }}'
+    phase = f'{{isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; shellPath = /bin/sh; shellScript = "cp {MOTTO} {MOTTO}.new; mv {MOTTO}.new {MOTTO}; [ ! -e during.sh ] || sh during.sh"; files = (); }}'
     app.edit("Duo.xcodeproj/project.pbxproj", ("buildPhases = (", "buildPhases = (B1, "), ("objects = {\n", f"objects = {{\nB1 = {phase};\n"))
     for _ in range(2):
         skyroom_build(app, "a build that writes a resource as it was", says="^Built in", arguments=app.arguments())
@@ -813,10 +813,21 @@ def rebuild():
     app.write(MOTTO, "read again\n")
     app.reload("as it was before the edit", says="(?s)Motto.txt changed.*Duo runs again")
     app.reload("as it was before the edit: once", says="Nothing changed")
-    app.write("edit.txt", "read during the build\n")
+    app.write("during.sh", f"rm during.sh; echo read during the build > {MOTTO}")
     skyroom_build(app, "a build during which the resource is edited")
     app.reload("a resource that was edited during a build", says="(?s)Motto.txt changed.*Duo runs again")
     app.reload("a resource that was edited during a build: once", says="Nothing changed")
+    package, project = ("import PackageDescription", "import PackageDescription\n"), "echo >> Duo.xcodeproj/project.pbxproj"
+    app.write("during.sh", f"rm during.sh; {project}")
+    app.edit("Kit/Package.swift", package)
+    skyroom_build(app, "a build with xcodebuild during which the project is edited", says="with xcodebuild, for Package.swift changed")
+    app.reload("a project that was edited during a build", says="(?s)project.pbxproj changed during the last build.*Duo runs again")
+    app.reload("a project that was edited during a build: once", says=r"^Nothing changed since the last build or reload\.\n$")
+    app.write("during.sh", project)
+    app.edit("Kit/Package.swift", package)
+    app.reload("a project that each build changes", says="(?s)Package.swift changed.*Duo runs again")
+    app.reload("a project that each build changes, again", says="(?s)project.pbxproj changed during the last build.*Duo runs again")
+    app.reload("a project that each build changes: no more", says=r"^Nothing changed since .*\nproject.pbxproj changed during each of the last two builds: if you edited it")
     app.quit()
     forget(app.project)
 

@@ -26,6 +26,7 @@
 - (NSString *)outdated;   // why the service can't be asked, nil if it can
 // A resource, an Objective-C file, the project: what an app that runs since `started` can't take in. nil if nothing
 - (NSString *)changedBesidesSwiftSince:(NSDate *)started;
+- (NSString *)touchedAgain;   // a file of the project that changed during each of the last two builds, if `changedBesidesSwiftSince:` has nothing
 - (NSDictionary *)project;
 // After xcodebuild has run: keeps what was recorded. The service can be asked if the project didn't change after `started` and is as `before`.
 - (void)finishSince:(NSDate *)started before:(NSDictionary *)before;
