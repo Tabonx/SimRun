@@ -252,10 +252,13 @@ class Runner:
             self.children.discard(p)
 
     def finish(self, p, deadline, out):
+        status = None
         try:
-            status = p.wait(max(0.1, deadline - time.monotonic()))
-        except subprocess.TimeoutExpired:
-            raise Failed(TIMED_OUT)
+            while status is None:
+                with contextlib.suppress(subprocess.TimeoutExpired):   # also before the time is up: https://github.com/python/cpython/issues/162438
+                    status = p.wait(max(0.1, deadline - time.monotonic()))
+                if status is None and time.monotonic() >= deadline:
+                    raise Failed(TIMED_OUT)
         finally:
             self.end(p)
         if status == SKIP:

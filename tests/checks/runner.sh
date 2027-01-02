@@ -105,6 +105,25 @@ class Runner(unittest.TestCase):
         self.assertIn('FAILED: 3 ok, 2 failed, 1 failed, then passed, 1 skipped, 0 undecided', output)
         self.assertRegex(self.flaky(), r'\A[-\d]+ [:\d]+  load [.\d]+  flaky: exit status 1: ERROR: test_it .*; subprocess\.TimeoutExpired: Command .* timed out after 1 seconds\n\Z')
 
+    def test_only_the_time_ends_a_check(self):
+        write('tests/checks/left.sh', 'sleep 0.3; echo ran to its end\n')
+        write('tests/checks/stuck.sh', '# check: timeout=1\necho $$ > $ROOT/stuck; sleep 60\n')
+        early = """
+wait = check.subprocess.Popen.wait
+def early(run, timeout=None):   # as Python 3.15 does when the process is about to be gone
+    if timeout and run.args[0] == '/bin/zsh' and not hasattr(run, 'early'):
+        run.early = True
+        raise check.subprocess.TimeoutExpired(run.args, timeout)
+    return wait(run, timeout)
+check.subprocess.Popen.wait = early
+"""
+        status, output = self.check('-j', '2', 'left', 'stuck', setup=early)
+        self.assertEqual(status, 1, output)
+        self.assertRegex(output, r'(?m)^ok    left ')
+        self.assertRegex(output, r'(?m)^FAIL  stuck +1\.\d s  timed out')
+        with open(os.path.join(ROOT, 'stuck')) as f:
+            self.assertRaises(ProcessLookupError, os.kill, int(f.read()), 0)
+
     def test_a_check_without_an_answer_is_undecided(self):
         silent = 'echo "cannot reach SkyRoom at /tmp/s.sock"; exit 1\n'
         write('tests/checks/left.sh', silent)
