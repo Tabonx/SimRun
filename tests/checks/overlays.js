@@ -484,7 +484,9 @@ await step('actions that only VoiceOver names', async () => {
   expect((await app.snapshot()).replace(/^( *)e\d+ /gm, '$1').split('#log\n')[1]).toBe(`text "Letter" actions="Share, Pin, Delete"
 button "Open" actions="${open.join(', ')}"
   button "Mark as done" #circle
+heading "Header"
 text "Swiped cell" actions="Move"
+heading "Own"
 element "Own cell" actions="Move, Rename, Copy, Copy"`);
   const text = name => app.getByText(name, { exact: true }), log = text => expect(app.getByTestId('log')).toHaveText(text);
   const fails = async (action, why) => expect(await action.then(() => 'it was done', String)).toContain(why);

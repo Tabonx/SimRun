@@ -555,7 +555,7 @@ struct ActionsPage: View {
       }
       .accessibilityElement(children: .combine)
       .accessibilityAction(named: "Archive") { log = "archived" }
-      TableView { log = $0 }.frame(height: 210)
+      TableView { log = $0 }.frame(height: 260)
     }
     .navigationTitle("Actions")
     .navigationBarTitleDisplayMode(.inline)
@@ -564,7 +564,7 @@ struct ActionsPage: View {
   struct TableView: UIViewControllerRepresentable {
     let done: (String) -> Void
     func makeUIViewController(context: Context) -> Controller {
-      let c = Controller()
+      let c = Controller(style: .insetGrouped)
       c.done = done
       return c
     }
@@ -572,11 +572,13 @@ struct ActionsPage: View {
 
     final class Controller: UITableViewController {
       var done: (String) -> Void = { _ in }
-      override func tableView(_ t: UITableView, numberOfRowsInSection section: Int) -> Int { 2 }
+      override func numberOfSections(in t: UITableView) -> Int { 2 }
+      override func tableView(_ t: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
+      override func tableView(_ t: UITableView, titleForHeaderInSection section: Int) -> String? { ["Header", "Own"][section] }
       override func tableView(_ t: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell()
-        cell.textLabel?.text = ["Swiped cell", "Own cell"][path.row]
-        if path.row == 1 {
+        cell.textLabel?.text = ["Swiped cell", "Own cell"][path.section]
+        if path.section == 1 {
           cell.isAccessibilityElement = true
           cell.accessibilityLabel = "Own cell"
           cell.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Rename", target: self, selector: #selector(renameCell))] +

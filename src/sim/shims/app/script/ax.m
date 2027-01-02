@@ -129,7 +129,14 @@ static NSArray *SRChildren(id e, BOOL *geometric) {
   if (geometric) {
     *geometric = YES;
   }
-  return SRSubviews(e);
+  if (![e isKindOfClass:UITableView.class]) {
+    return SRSubviews(e);
+  }
+  NSMutableArray *parts = [NSMutableArray array];   // the headers among the cells, which an inset table keeps in a view of their own
+  for (UIView *v in SRSubviews(e)) {
+    [parts addObjectsFromArray:[v isKindOfClass:NSClassFromString(@"UITableViewWrapperView")] ? SRSubviews(v) : @[ v ]];
+  }
+  return parts;
 }
 
 static BOOL SRHidden(id e) {
