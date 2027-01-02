@@ -2,6 +2,13 @@
 #import "server.h"
 #import "closed/closed.h"
 
+NSString *SRRuntimeSpec(NSDictionary *request) {
+  return SRString(request, @"runtime") ?: SRString(request, @"defaultRuntime");
+}
+SRRuntime *SRRuntimeFor(NSDictionary *request) {
+  NSString *spec = SRRuntimeSpec(request);
+  return spec ? [SREnvironment runtimeMatching:spec] : request[@"defaultRuntime"] ? [SREnvironment usualRuntime] : [SREnvironment defaultRuntime];
+}
 NSString *SRNoRuntime(NSString *spec) {
   return spec ? [NSString stringWithFormat:@"No installed iOS runtime matches \"%@\": skyroom runtimes lists them, xcrun simctl runtime scan-and-mount mounts a missing one", spec]
               : @"No iOS Simulator runtime is installed. If one is, mount it: xcrun simctl runtime scan-and-mount";
@@ -21,7 +28,7 @@ static NSArray<NSString *> *FilesOf(NSDictionary *d) {
     NSString *file = d[@"variables"][name] ?: SRValuesOf(d[@"env"], name).lastObject;
     [files addObjectsFromArray:file ? @[ file ] : @[]];
   }
-  NSString *runtime = SRString(d, @"runtime");
+  NSString *runtime = SRRuntimeSpec(d);
   [files addObjectsFromArray:runtime ? @[ runtime ] : @[]];
   NSString *plan = SRValuesOf(d[@"env"], @"SKYROOM_TEST").lastObject;
   NSData *json = plan ? [NSData dataWithContentsOfFile:plan] : nil;
@@ -174,8 +181,8 @@ static NSArray<NSString *> *FilesOf(NSDictionary *d) {
     }
   }
   r.writable = d[@"writable"];
-  NSString *rtSpec = SRString(d, @"runtime"), *devSpec = SRString(d, @"device");
-  SRRuntime *rt = rtSpec ? [SREnvironment runtimeMatching:rtSpec] : [SREnvironment defaultRuntime];
+  NSString *rtSpec = SRRuntimeSpec(d), *devSpec = SRString(d, @"device");
+  SRRuntime *rt = SRRuntimeFor(d);
   if (!rt) {
     return SRNoRuntime(rtSpec);
   }

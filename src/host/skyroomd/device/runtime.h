@@ -47,6 +47,7 @@ NS_ASSUME_NONNULL_BEGIN
 // SKYROOM_RUNTIME_ROOT, else the preferred runtime, else the newest installed one; nil if none.
 + (nullable NSString *)runtimeRoot;
 + (nullable SRRuntime *)defaultRuntime; // runtimeRoot's
++ (nullable SRRuntime *)usualRuntime;   // the same without SKYROOM_RUNTIME_ROOT
 // The device types `runtime` supports, as CoreSimulator lists them (newest first, iPhones before iPads); without simctl,
 // the installed ones whose runtime version range includes it.
 + (NSArray<SRDeviceType *> *)deviceTypesForRuntime:(nullable SRRuntime *)runtime;

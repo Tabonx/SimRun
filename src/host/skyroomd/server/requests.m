@@ -88,7 +88,8 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
   dispatch_once(&once, ^{
     actions = @{
       // Launches an app: argv[0], an .app or a sim executable, absolute or relative to cwd. The simulator environment is added to env,
-      // and variables come after that. runtime: build, version, name or RuntimeRoot. device: identifier or name. insert: a sim dylib.
+      // and variables come after that. runtime: build, version, name or RuntimeRoot. defaultRuntime, without
+      // that: the client's SKYROOM_RUNTIME_ROOT, or "". device: identifier or name. insert: a sim dylib.
       // headless: no window until someone opens it, and pasteboards of its own. pick: what its document pickers choose, with no
       // panel. writable: what it may write if confined. while: a pid, with which it ends.
       // Without detach the message carries the client's stdin, stdout and stderr (SCM_RIGHTS), which the app gets:
@@ -103,7 +104,7 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       // Nothing ends or is lost for a run that can't start, and until it has started no other run gets the profile.
       @"run": Action(@selector(runRequest:client:), @{
         @"argv": Strings, @"env?": Strings, @"variables?": Variables, @"cwd?": String, @"insert?": String,
-        @"profile?": String, @"runtime?": String, @"device?": String,
+        @"profile?": String, @"runtime?": String, @"defaultRuntime?": String, @"device?": String,
         @"headless?": Bool, @"pick?": Strings, @"writable?": Strings,
         @"owner?": String, @"while?": Number,
         @"detach?": Bool, @"waitFor?": String, @"timeout?": Number, @"replaces?": String,
@@ -176,9 +177,9 @@ static NSDictionary<NSString *, SRAction *> *Actions(void) {
       }),
 
       // { runtimes: [ { name, version, build, root, current } ] }
-      @"runtimes": Action(@selector(runtimesRequest:client:), @{}),
+      @"runtimes": Action(@selector(runtimesRequest:client:), @{ @"defaultRuntime?": String }),
       // { runtime, devices: [ { identifier, name, width, height, scale, default } ] }
-      @"devices": Action(@selector(devicesRequest:client:), @{ @"runtime?": String }),
+      @"devices": Action(@selector(devicesRequest:client:), @{ @"runtime?": String, @"defaultRuntime?": String }),
       // { ok }: something was built in that folder.
       @"built": Action(@selector(builtRequest:client:), @{ @"products": String }),
       // { pid, runtime, instances: number, misfits: { system: strings }, protocol }. misfits: what of SkyRoom a system has no place for.

@@ -107,6 +107,7 @@ NSString *RunRequest(NSMutableDictionary *o, NSMutableArray<NSString *> *rest, B
   [o removeObjectsForKeys:@[ @"sandbox", @"reload", @"set", @"mute", @"mic", @"micLoop", @"camera", @"cameraLoop", @"openURL" ]];
   NSMutableDictionary *req = [@{ @"action": @"run", @"argv": rest, @"env": env, @"cwd": NSFileManager.defaultManager.currentDirectoryPath } mutableCopy];
   [req addEntriesFromDictionary:o];
+  AskForRuntime(req, o);
   req[@"owner"] = SROwnerOf(getppid());
 
   if (o[@"waitFor"]) {

@@ -4,7 +4,7 @@
 
 @implementation SRServer (Devices)
 - (void)runtimesRequest:(NSDictionary *)d client:(SRClient *)client {
-  SRRuntime *current = [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot];
+  SRRuntime *current = SRRuntimeFor(d);
   NSMutableArray *list = [NSMutableArray array];
   BOOL listed = NO;
   for (SRRuntime *rt in SREnvironment.installedRuntimes) {
@@ -19,12 +19,12 @@
 }
 
 - (void)devicesRequest:(NSDictionary *)d client:(SRClient *)client {
-  NSString *spec = SRString(d, @"runtime"), *closed = SRProblemWithPaths(@[ spec ?: @"" ]);
+  NSString *spec = SRRuntimeSpec(d), *closed = SRProblemWithPaths(@[ spec ?: @"" ]);
   if (closed) {
     [client finish:SRError(@"failed", @"%@", closed)];
     return;
   }
-  SRRuntime *rt = spec ? [SREnvironment runtimeMatching:spec] : [SREnvironment defaultRuntime];
+  SRRuntime *rt = SRRuntimeFor(d);
   if (!rt) {
     [client finish:SRError(@"failed", @"%@", SRNoRuntime(spec))];
     return;

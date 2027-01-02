@@ -280,6 +280,8 @@ BOOL SRHasTests(NSDictionary *run);   // whether the `run` request is one of `sk
 // An error reply (skyroomd_proto.h): `code` is one of its stable names.
 NSDictionary *SRError(NSString *code, NSString *fmt, ...) NS_FORMAT_FUNCTION(2, 3);
 NSString *SRString(NSDictionary *d, NSString *key);     // a non-empty string, or nil
+NSString *SRRuntimeSpec(NSDictionary *request);         // the runtime that a request names, or its client's SKYROOM_RUNTIME_ROOT
+SRRuntime *SRRuntimeFor(NSDictionary *request);         // that one, else the default one
 NSString *SRNoRuntime(NSString *spec);                  // why there is no iOS runtime for `spec` (nil: the default one)
 double SRSeconds(NSDictionary *d, NSString *key, double otherwise);
 

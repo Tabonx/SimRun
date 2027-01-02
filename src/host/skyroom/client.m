@@ -445,6 +445,10 @@ NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress
 NSDictionary *Request(NSDictionary *req, BOOL start) {
   return Ask(req, start, 60, nil);
 }
+void AskForRuntime(NSMutableDictionary *request, NSDictionary *options) {
+  request[@"runtime"] = options[@"runtime"];
+  request[@"defaultRuntime"] = @(getenv("SKYROOM_RUNTIME_ROOT") ?: "");   // the server may have been started with another
+}
 NSMutableDictionary *About(NSString *action, NSString *app, NSDictionary *options) {
   NSMutableDictionary *req = [@{ @"action": action, @"instance": app } mutableCopy];
   req[@"profile"] = options[@"profile"];

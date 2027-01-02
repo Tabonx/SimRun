@@ -21,6 +21,7 @@ NSDictionary *Receive(int s);   // one message, nil if there is none
 // lines, say) go to `progress`.
 NSDictionary *Ask(NSDictionary *req, BOOL start, double timeout, void (^progress)(NSDictionary *message));
 NSDictionary *Request(NSDictionary *req, BOOL start);   // Ask() for a quick answer
+void AskForRuntime(NSMutableDictionary *request, NSDictionary *options);   // --runtime, or what is the default here
 NSMutableDictionary *About(NSString *action, NSString *app, NSDictionary *options);   // a request about a running app
 // When the SkyRoom that runs is another one than ours, such as the version before an update: it quits if nothing runs in
 // it, else its own skyroom carries on with argv in our place, on the same socket. One of another kind (SkyRoom Dev) quits only on our

@@ -316,7 +316,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   [env removeObjectForKey:@"SKYROOM_TEST"];
   NSMutableDictionary *launch = [@{ @"env": env, @"insert": insert, @"profile": profile } mutableCopy];
   launch[@"device"] = self.options[@"device"];
-  launch[@"runtime"] = self.options[@"runtime"];
+  AskForRuntime(launch, self.options);
   launch[@"headless"] = self.options[@"window"] ? nil : @YES;
   char server[1024];
   skyroomd_socket_path(server, sizeof server);
@@ -354,7 +354,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
                                  @"cwd": NSFileManager.defaultManager.currentDirectoryPath, @"owner": SROwnerOf(getppid()) ?: @"",
                                  @"argv": [[@[ target.host ] arrayByAddingObjectsFromArray:target.arguments ?: @[]] arrayByAddingObjectsFromArray:self.appArguments] } mutableCopy];
   req[@"device"] = self.options[@"device"];
-  req[@"runtime"] = self.options[@"runtime"];
+  AskForRuntime(req, self.options);
   if (!self.options[@"window"]) {
     req[@"headless"] = @YES;
   }
