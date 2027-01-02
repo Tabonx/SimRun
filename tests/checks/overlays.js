@@ -144,7 +144,9 @@ await step('a tap on what is behind a menu or a popover says so, and what closes
     ['Popover', 'popover', 'Popover button', 'app.tap(x, y) beside it', () => app.tap(200, 800)],
   ]) {
     await button(name).tap();
-    expect(await app.snapshot()).toMatch(new RegExp(`^${kind}:\\n  e\\d+ `));
+    const snapshot = await app.snapshot();
+    expect(snapshot).toMatch(new RegExp(`^${kind}:\\n  e\\d+ `));
+    expect(snapshot).not.toContain('scrollTo');   // the page behind it goes on below, but is out of reach
     const start = Date.now();
     const e = await button('Alert').tap(kind === 'menu' ? {} : { timeout: 300 }).catch(e => e);
     expect(String(e?.message)).toContain(` button "Alert", behind an open ${kind}. ${how} closes the ${kind}`);

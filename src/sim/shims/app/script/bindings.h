@@ -44,6 +44,8 @@ void SRRemoteRefresh(UIView *view, void (^done)(void));
 
 // ax.m: the elements of one window, for the process that shows it: { ref, name, value, id, traits, x, y, width, height }.
 NSArray<NSDictionary *> *SRElementsOfWindow(UIWindow *window);
+// Whether a view beside v, or beside one that it is in, hides it from accessibility, as an open menu hides the page.
+BOOL SRIsBehind(UIView *v);
 
 // Each part's native functions, which platform.m adds to `native`.
 void SRInstallUIBindings(JSValue *native);        // ui.m: touches, keys, text, frame count, screen, view dump
