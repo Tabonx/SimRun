@@ -215,6 +215,15 @@ esac
         write('tests/checks/two.sh', script.format('C'))
         self.assertIn('there is no part C', self.check('-l')[1])
 
+    def test_runs_every_test_of_a_class(self):
+        lines = "    def test_lines(self):\n        self.assertIn('two', \"\"\"one\ntwo\nclass B:\n    def test_no_method(self): pass\n\"\"\")\n"
+        write('tests/two/test_two.py', 'import unittest\nclass A(unittest.TestCase):\n' + lines + '    def test_after(self): self.fail()\n')
+        write('tests/checks/two.sh', '# check: parts=classes\nexec python3 -m unittest discover -s $ROOT/tests/two "$@"\n')
+        self.assertEqual(self.check('-l', 'two'), (0, 'two-A\n'))
+        status, output = self.check('two')
+        self.assertEqual(status, 1, output)
+        self.assertRegex(output, r'(?s)FAIL: test_after .*Ran 2 tests')
+
     def test_finds_what_outlives_skyroom_while_ps_is_slow(self):
         os.chmod(write('build/slow/ps', '#!/bin/sh\nsleep 30\n'), 0o755)
         with unittest.mock.patch.dict(os.environ, PATH=os.path.join(ROOT, 'build/slow') + ':' + os.environ['PATH']):

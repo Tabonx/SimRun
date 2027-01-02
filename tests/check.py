@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the checks in tests/checks (docs/checks.md): `make check`, or tests/check.py [option...] [name...]."""
-import argparse, collections, concurrent.futures, contextlib, copy, ctypes, fcntl, functools, glob, itertools, json, os, re, shlex, shutil, signal, socket, subprocess, sys, threading, time
+import argparse, ast, collections, concurrent.futures, contextlib, copy, ctypes, fcntl, functools, glob, itertools, json, os, re, shlex, shutil, signal, socket, subprocess, sys, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECKS = os.path.join(ROOT, 'tests/checks')
@@ -113,10 +113,10 @@ class Check:
         folder, found = re.search(r'-s \$ROOT/(\S+)', self.text)[1], {}
         for path in sorted(glob.glob(os.path.join(ROOT, folder, 'test*.py'))):
             module = os.path.basename(path)[:-3]
-            for name, body in re.findall(r'^class (\w+)(.*?)(?=^\S|\Z)', read(path), re.M | re.S):
-                tests = [f'{module}.{name}.{t}' for t in re.findall(r'^    def (test\w*)', body, re.M)]
+            for made in ast.parse(read(path), path).body:
+                tests = [f'{module}.{made.name}.{t.name}' for t in made.body if isinstance(t, ast.FunctionDef) and t.name.startswith('test')] if isinstance(made, ast.ClassDef) else []
                 if tests:
-                    found[name] = os.path.relpath(path, ROOT), tests
+                    found[made.name] = os.path.relpath(path, ROOT), tests
         return found
 
     def again(self):
