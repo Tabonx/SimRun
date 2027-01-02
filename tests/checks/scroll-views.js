@@ -24,8 +24,10 @@ const list = add('UIScrollView', page, 0, 0, width, height), preview = add('UITe
 objc.send(list, 'setContentSize:', { width, height: 3 * height });
 objc.send(preview, 'setUserInteractionEnabled:', false);
 objc.send(preview, 'setText:', 'A long text\n'.repeat(200));
+await app.waitForIdle();
+const before = objc.send(preview, 'contentOffset').y;
 expect(await app.scrollToEnd()).toBe(true);
-expect(objc.send(preview, 'contentOffset').y).toBeLessThanOrEqual(0);
+expect(objc.send(preview, 'contentOffset').y).toBe(before);
 expect(objc.send(list, 'contentOffset').y).toBeGreaterThan(height);
 objc.send(list, 'removeFromSuperview');
 

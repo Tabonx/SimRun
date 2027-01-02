@@ -99,7 +99,9 @@ static NSArray<UIScrollView *> *SRScrollViewsAt(CGPoint p, UIView *touched) {
       [found addObject:(UIScrollView *)v];
     }
   }
-  return [found filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"scrollEnabled == YES"]];
+  return [found filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(UIScrollView *s, NSDictionary *bindings) {
+    return s.scrollEnabled;
+  }]];
 }
 
 // The edge of the scroll view's content toward `edge` of the screen: the other one if it is upside down, as chats turn their lists.
