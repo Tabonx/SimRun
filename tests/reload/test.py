@@ -295,6 +295,18 @@ def sui():
     app.command = ["--command", " ".join(command)]
     app.reload("built by swiftc", says="Reloaded SUI.swift", files=[source])
     app.shows("built by swiftc: the screen it was on", "DETAIL 1")
+
+    many = [source.parent / ("Many" * 20) / f"{'Empty' * 40}{i}.swift" for i in range(2000)]   # more than a command line can hold
+    many[0].parent.mkdir(exist_ok=True)
+    for file in many:
+        file.write_text("")
+    (source.parent / "many").write_text("\n".join(map(str, many)))
+    command += ["-module-name", "SUI", "-explicit-module-build"]
+    subprocess.run([*command, "-typecheck"], check=True)   # makes the modules
+    app.command = ["--command", " ".join([*command, f"@{source.parent / 'many'}"])]
+    app.edit("SUI.swift", ('Text("DETAIL \\(i)")', 'Text("Detail \\(i) of many")'))
+    app.reload("a module with many files", says="Reloaded SUI.swift", files=[source])
+    app.shows("a module with many files: the screen it was on", "Detail 1 of many")
     app.quit()
 
 
