@@ -14,6 +14,7 @@ skyroom reload MyApp -p my-task                                           # afte
   but the appearance. The error says so.
 - **A relaunch** keeps the data, but not the screen: go back to it. `skyroom state` goes back to saved data: [repeat.md](repeat.md).
 - **What the app doesn't get:** an iCloud account, permissions, its extensions, sound. Everything it asks of these fails at once.
+  So does saving an earlier version of a document (`NSFileVersion`).
   Distributed notifications (`DistributedNotificationCenter`) never arrive, not even its own, and nothing says so.
   Darwin notifications with the app's own names stay in its profile: `notifyutil -p` from outside doesn't reach it.
 - **Data:** a new profile starts empty, never with the user's data.
