@@ -44,8 +44,8 @@ let wantsViews = false;   // a locator may find a view that is around elements: 
 
 class Locator {
   // select(elements) -> the matching elements, in reading order. query: what was asked for ({ role, text, id, ref }), to
-  // suggest near matches when nothing matches, and the locator it looks inside, if any: { outer }. own(elements): what
-  // it selects among these themselves, without looking inside that one.
+  // suggest near matches when nothing matches, and the locator it looks inside, if any: { outer }, or those that or() joined:
+  // { either }. own(elements): what it selects among these themselves, without looking inside that one.
   constructor(description, select, query = {}, own = select) {
     this._description = description;
     this._select = select;
@@ -57,10 +57,9 @@ class Locator {
   }
   async _find() {
     await internal.ready();
-    const behind = this._query.role === 'window';
+    const place = this._place(), behind = place === 'every window';
     let elements = await internal.collect({ behind });   // each window counts, whatever is in front of it
-    const ofMenu = ({ role, outer }) => role === 'menuitem' || role === 'menu' || (outer && ofMenu(outer._query));
-    if (native.ax.menuBar && ofMenu(this._query) && !elements.some(e => e.role === 'menuitem')) {   // no menu is open
+    if (place === 'the menus' && !elements.some(e => e.role === 'menuitem')) {   // no menu is open
       elements = await internal.collect({ menuBar: true });
     }
     elements = internal.nodes(elements);
@@ -80,6 +79,11 @@ class Locator {
     const { _select: select, _own: own } = this;
     return new Locator(this._description + suffix, els => f(select(els)), this._query, els => f(own(els)));
   }
+  // where it looks: of an iOS app always at what is in front
+  _place() {
+    const { either, role, outer } = this._query, ofMenu = role === 'menuitem' || role === 'menu' || outer?._place() === 'the menus';
+    return either ? either[0]._place() : role === 'window' ? 'every window' : native.ax.menuBar && ofMenu ? 'the menus' : 'what is in front';
+  }
 
   first() {
     return this._narrow('.first()', m => m.slice(0, 1));
@@ -89,6 +93,20 @@ class Locator {
   }
   nth(i) {
     return this._narrow(`.nth(${i})`, m => (i < 0 ? m.slice(m.length + i) : m.slice(i)).slice(0, 1));
+  }
+  // or(locator): what this one or the other matches
+  or(other) {
+    if (!(other instanceof Locator)) {
+      throw new TypeError(`or takes a locator, not ${show(other)}`);
+    }
+    if (this._place() !== other._place()) {
+      throw new TypeError(`or takes a locator that looks in the same place: ${this} looks in ${this._place()}, ${other} in ${other._place()}. ` +
+        'Ask each with isVisible()');
+    }
+    return new Locator(`${this}.or(${other})`, els => {
+      const found = new Set([...this._select(els), ...other._select(els)]);
+      return internal.withParts(els).filter(e => found.has(e));
+    }, { either: [this, other] });
   }
   // filter({ hasText, hasNotText, has, visible }): hasText matches the name or the value, or a text in a container
   filter({ hasText, hasNotText, has, visible, ...rest } = {}) {
@@ -405,7 +423,10 @@ class Locator {
 
   // Which link of a chain matches nothing, and what is like it where it was looked for.
   _missing(elements) {
-    const { outer, ref, was } = this._query;
+    const { either, outer, ref, was } = this._query;
+    if (either) {
+      return either.map(locator => `${locator}: ${locator._missing(elements)}`).join('; ');
+    }
     if (ref && this._isOfGoneRef(elements)) {
       return `${was} is gone: it left the screen, or a list or a web page made it anew. app.snapshot() has the new refs. ` +
         this._instead(elements, 'on screen');

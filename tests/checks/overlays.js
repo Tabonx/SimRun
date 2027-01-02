@@ -132,7 +132,7 @@ part = 'menus';
 await step('menu, opened by its label in a wide row, and the menu in it', async () => {
   await button('Menu').tap();
   await screen('button Copy', 'button Delete', 'button More');
-  await button('More').tap();
+  await app.getByRole('sheet').or(app.getByRole('menu')).getByRole('button', { name: 'More' }).tap();
   await screen('button More', 'button Nested');
   await button('Nested').tap();
   await status('menu: nested');

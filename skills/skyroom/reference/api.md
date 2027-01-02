@@ -75,6 +75,7 @@ A locator is a query. It runs again each time it's used, so it keeps working whi
 | `app.ref("e12")` | The element a snapshot showed with that ref. |
 | `.getByRole(…)` and the others on a locator | What is inside its matches: indented under them in the snapshot. |
 | `.first()`, `.last()`, `.nth(i)` | One of the matches, in reading order. `nth(-1)` is the last. |
+| `.or(locator)` | What either of the two matches. |
 | `.filter({ hasText, hasNotText, has, visible })` | The matches whose name or value, or a container's text, matches `hasText` and not `hasNotText`, with a match of the locator `has` inside them, and optionally only those on or off screen. |
 
 A name (or text) matches as a case-insensitive substring. With `exact: true`, it must match exactly, after whitespace
