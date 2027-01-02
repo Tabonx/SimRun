@@ -314,19 +314,46 @@ def sui():
     app.quit()
 
 
-def wait_to_watch(watcher):
-    while "Watching" not in (line := watcher.stdout.readline()):
-        if not line:
-            sys.exit("--watch ended before it watched")
+def start_to_watch(name):
+    log = WORK / f"{name}-watch.log"
+    with open(log, "w") as output:
+        watcher = subprocess.Popen([SKYROOM, "reload", name, "--watch"], stdout=output, stderr=output)
+    output = open(log)
+    wait_for(output, "Watching")
+    return watcher, output
+
+
+def wait_for(output, text):
+    said = ""
+    for _ in range(600):
+        said += output.read()
+        if text in said:
+            return
+        time.sleep(0.1)
+    sys.exit(f"--watch didn't say {text!r}:\n{said}")
+
+
+@contextlib.contextmanager
+def dropped_events(watcher, folder):
+    """macOS drops events of what changes meanwhile, as of a watcher that is busy with a reload."""
+    watcher.send_signal(signal.SIGSTOP)
+    folder.mkdir()
+    for i in range(20000):
+        (folder / f"{i}.txt").touch()
+    yield
+    time.sleep(1)
+    watcher.send_signal(signal.SIGCONT)
 
 
 def watch():
     app = App("Solo")
     app.start("--reload")
     app.tap("Counter")
-    watcher = subprocess.Popen([SKYROOM, "reload", "Solo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    wait_to_watch(watcher)
-    app.edit("Sources/CounterView.swift", ("Title one", "Title two"))
+    watcher, _ = start_to_watch("Solo")
+    with dropped_events(watcher, app.project / "Sources/Many"):
+        app.edit("Sources/CounterView.swift", ("Title one", "Title zero"))
+    app.shows("--watch: an edit among too many files", "Title zero")
+    app.edit("Sources/CounterView.swift", ("Title zero", "Title two"))
     app.shows("--watch: an edit", "Title two")
     app.edit("Sources/CounterView.swift", ('Text("Title two")', "Text(1)"))
     app.edit("Sources/CounterView.swift", ("Text(1)", 'Text("Title three").bold()'))
@@ -787,6 +814,8 @@ eval "$do"
 def rebuild():
     """skyroom reload when it can't do without a build, and builds for testing."""
     app = App("Duo")
+    app.write("Duo.xcconfig", "")   # its folder, which the build folder is in, is watched
+    app.settings = [*app.settings, "-xcconfig", app.project / "Duo.xcconfig"]
     books, model = "Sources/BooksView.swift", "Sources/Model.xcdatamodeld/Model.xcdatamodel"
     (app.project / model).mkdir(parents=True)
     app.write(f"{model}/contents", """<model type="com.apple.IDECoreDataTools.DataModel" documentVersion="1.0" sourceLanguage="Swift">
@@ -827,19 +856,29 @@ def rebuild():
     app.edit(books, ("Text(motto() + 1)", "Text(motto())"))
     app.reload("resource and a compile error, corrected", says="Duo runs again")
     app.shows("resource and a compile error, corrected", "read on")
-    watcher = subprocess.Popen([SKYROOM, "reload", "Duo", "--watch"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    wait_to_watch(watcher)
+    watcher, output = start_to_watch("Duo")
     app.write(MOTTO, "read again\n")
-    while "runs again" not in (line := watcher.stdout.readline()):
-        if not line:
-            sys.exit("--watch ended with the app it started again")
+    wait_for(output, "runs again")
     app.shows("--watch: resource", "read again")
     app.edit("Kit/Package.swift", ("import PackageDescription", "import PackageDescription\n"))
-    while "runs again" not in (line := watcher.stdout.readline()):
-        if not line:
-            sys.exit("--watch ended with the app it started again")
+    wait_for(output, "runs again")
     app.edit(WORDS, ("good evening", "good day"))
     app.shows("--watch: goes on with the new process", "good day")
+    app.edit(books, ("Text(motto())", "Text(motto() + 1)"))
+    wait_for(output, "goes on as it was")
+    app.write("Duo.xcconfig", "// built by xcodebuild\n")
+    app.write(MOTTO, "read a lot\n")
+    wait_for(output, "the build failed")
+    time.sleep(5)   # there can be several events for one edit
+    output.read()
+    with dropped_events(watcher, app.project / "dd/Many"):
+        pass
+    time.sleep(3)
+    said = output.read()
+    check("--watch: a build that failed isn't repeated without an edit", "starting the app again" not in said, said)
+    app.edit(books, ("Text(motto() + 1)", "Text(motto())"))
+    wait_for(output, "runs again")
+    app.shows("--watch: an edit after a build that failed", "read a lot")
     app.quit()
     check("--watch: ends with the app", watcher.wait(timeout=10) == FAILED)
 
