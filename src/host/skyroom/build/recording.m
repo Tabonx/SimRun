@@ -168,13 +168,23 @@ static void AddSettings(NSString *file, NSMutableDictionary<NSString *, NSString
   return written;
 }
 
+- (BOOL)makes:(NSString *)file {
+  for (NSString *output in _state[@"made"]) {
+    if ([file isEqualToString:output] || [file hasPrefix:[output stringByAppendingString:@"/"]]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 - (void)builtSince:(NSDate *)started written:(NSDictionary<NSString *, NSDictionary *> *)before {
   NSMutableDictionary<NSString *, NSDictionary *> *written = [before mutableCopy];
   NSDictionary<NSString *, NSDate *> *changes = self.changesOfInputs;
   for (NSString *file in changes) {
     NSString *digest = [changes[file] compare:started] == NSOrderedAscending ? nil : State(file);
     if (digest && ![before[file][@"digest"] isEqual:digest]) {
-      written[file] = @{ @"digest" : digest, @"changed" : @(changes[file].timeIntervalSince1970) };
+      BOOL made = [self makes:file];
+      written[file] = @{ @"digest" : digest, @"made" : @(made), @"changed" : @((made ? NSDate.date : changes[file]).timeIntervalSince1970) };
     }
   }
   [written writeToFile:[self file:@"written.plist"] atomically:YES];
@@ -454,7 +464,8 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
   NSDictionary<NSString *, NSDate *> *changes = self.changesOfInputs;
   for (NSString *file in changes) {
     NSNumber *changed = written[file][@"changed"];
-    if ([changes[file] compare:seen] == NSOrderedDescending && !(changed && changed.doubleValue <= seen.timeIntervalSince1970)) {
+    NSDate *taken = [written[file][@"made"] boolValue] ? started : seen;   // an app that started after a build has what the build made
+    if ([changes[file] compare:seen] == NSOrderedDescending && !(changed && changed.doubleValue <= taken.timeIntervalSince1970)) {
       return [file.lastPathComponent stringByAppendingString:@" changed"];
     }
   }
@@ -470,14 +481,14 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
   return [[_state[@"touched"] firstObject] lastPathComponent];
 }
 
-// The project's files that aren't Swift, from the description the service has just built from.
-- (NSArray<NSString *> *)inputsIn:(NSDictionary *)project derived:(NSString *)derived {
+// The project's files that aren't Swift, and what its scripts make, from the description the service has just built from.
+- (NSDictionary<NSString *, NSArray<NSString *> *> *)filesIn:(NSDictionary *)project derived:(NSString *)derived {
   NSString *folder = _session[@"cachePath"];
   NSString *used = [NSString stringWithContentsOfFile:[folder stringByAppendingPathComponent:@"prior-build-descriptions.txt"] encoding:NSUTF8StringEncoding error:nil];
   used = [[used stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"].lastObject;
   NSData *data = [NSData dataWithContentsOfFile:[folder stringByAppendingFormat:@"/%@.xcbuilddata/manifest.json", used]];
   NSDictionary<NSString *, NSDictionary *> *commands = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil][@"commands"] : nil;
-  NSMutableSet<NSString *> *inputs = [NSMutableSet set];
+  NSMutableSet<NSString *> *inputs = [NSMutableSet set], *made = [NSMutableSet set];
   for (NSDictionary *command in commands.allValues) {
     if ([command[@"tool"] isEqual:@"code-sign-task"] || [command[@"tool"] isEqual:@"phony"]) {
       continue;
@@ -487,6 +498,9 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
         [inputs addObject:input.stringByStandardizingPath];
       }
     }
+    for (NSString *output in [command[@"tool"] isEqual:@"shell"] ? command[@"outputs"] : nil) {
+      [made addObject:Real(output)];
+    }
   }
   NSMutableSet<NSString *> *mine = [NSMutableSet setWithSet:project[@"headers"]];
   for (NSString *input in inputs) {
@@ -495,7 +509,7 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
       [mine addObject:path];
     }
   }
-  return mine.allObjects;
+  return @{ @"inputs" : mine.allObjects, @"made" : made.allObjects };
 }
 
 - (NSString *)unrepeatableIn:(NSDictionary *)project {
@@ -551,7 +565,8 @@ static NSDictionary<NSString *, NSString *> *Variables(void) {
   NSString *products = _request[@"parameters"][@"arenaInfo"][@"buildProductsPath"] ?: @"";
   NSArray<NSString *> *testRuns = [Names(products) pathsMatchingExtensions:@[ @"xctestrun" ]];   // written by xcodebuild itself
   NSDictionary *seen = @{ @"contents" : project[@"contents"], @"listings" : project[@"listings"], @"manifests" : project[@"manifests"] };
-  _state = @{ @"project" : seen, @"inputs" : [self inputsIn:project derived:derived], @"service" : SRServicePath(), @"serviceModified" : SRModified(SRServicePath()),
+  NSDictionary<NSString *, NSArray<NSString *> *> *files = [self filesIn:project derived:derived];
+  _state = @{ @"project" : seen, @"inputs" : files[@"inputs"], @"made" : files[@"made"], @"service" : SRServicePath(), @"serviceModified" : SRModified(SRServicePath()),
               @"products" : products, @"testRuns" : [products stringsByAppendingPaths:testRuns ?: @[]],
               @"environment" : self.scripts.count ? Variables() : @{}, @"unrepeatable" : unrepeatable ?: During(edited ?: touched.firstObject) ?: @"",
               @"touched" : touched, @"edited" : During(edited) ?: @"" };

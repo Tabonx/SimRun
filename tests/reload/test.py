@@ -967,6 +967,40 @@ def rebuild():
     app.quit()
     forget(app.project)
 
+    app = App("Solo")
+    made = "Sources/Made.txt"
+    outputs = ", ".join(f'"$(SRCROOT)/Sources/Made.{kind}"' for kind in ("txt", "h", "bundle"))
+    phase = f'{{isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; outputPaths = ({outputs}); shellPath = /bin/sh; shellScript = "sh make.sh"; files = (); }}'
+    app.edit("Solo.xcodeproj/project.pbxproj", ("buildPhases = (", "buildPhases = (B1, B2, "), ("objects = {\n", f"objects = {{\nB1 = {phase};\nB2 = {{isa = PBXResourcesBuildPhase; files = (); }};\n"))
+    app.write("make.sh", "while [ -e wait ]; do touch waiting; sleep 0.1; done\ncp words.txt Sources/Made.txt\ntouch Sources/Made.h Sources/Made.bundle/Made.txt\n")
+    (app.project / "Sources/Made.bundle").mkdir()
+    for file, text in {"words.txt": "one\n", made: "one\n", "Sources/Made.h": "", "Sources/Made.bundle/Made.txt": ""}.items():
+        app.write(file, text)
+    skyroom_build(app, "the first build of an app with a resource that it makes", says=FIRST_BUILD, arguments=app.arguments())
+    app.start()
+    app.reload("a resource that the first build made", says="Nothing changed")
+    app.edit("Sources/CounterView.swift", ("Title one", "Title two"))
+    app.reload("an edit after the first build", says="^Reloaded CounterView.swift")
+    app.write("words.txt", "two\n")
+    skyroom_build(app, "a build that makes another resource")
+    app.reload("a resource that a build made while the app ran", says="(?s)Made.txt changed.*Solo runs again")
+    check("a resource that a build made while the app ran: it is in the app", (app.path / "Made.txt").read_text() == "two\n")
+    app.reload("a resource that a build made while the app ran: once", says="Nothing changed")
+    app.write(made, "three\n")
+    app.reload("an edit of a resource that the build makes", says="(?s)Made.txt changed.*Solo runs again")
+    app.quit()
+    app.write("words.txt", "four\n")
+    app.write("wait", "")
+    build = subprocess.Popen([SKYROOM, "build", *app.arguments()], cwd=app.project, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    while not (app.project / "waiting").exists() and build.poll() is None:
+        time.sleep(0.1)
+    app.start()
+    (app.project / "wait").unlink()
+    check("a build that makes a resource after the app started", build.wait() == 0)
+    app.reload("a resource that a build made after the app started", says="(?s)Made.txt changed.*Solo runs again")
+    app.quit()
+    forget(app.project)
+
 
 def main():
     tests = {"solo": solo, "views": views, "duo": duo, "cached": cached, "sui": sui, "watch": watch, "mac": mac, "build": build, "scripts": scripts, "trust": trust, "rebuild": rebuild}
