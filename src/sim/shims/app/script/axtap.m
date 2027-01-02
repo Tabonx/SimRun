@@ -128,6 +128,19 @@ BOOL SRDropsTouches(UIView *v) {
   return NO;
 }
 
+// A gesture there is over but not reset: it gets no touch until then. The one that picks an alert's button also takes a tap in the
+// alert's text field, and waits there 0.2 s for a second one.
+BOOL SREndsGesture(UIView *v) {
+  for (; v; v = v.superview) {
+    for (UIGestureRecognizer *gesture in v.gestureRecognizers) {
+      if (gesture.enabled && gesture.state >= UIGestureRecognizerStateEnded) {
+        return YES;
+      }
+    }
+  }
+  return NO;
+}
+
 @interface UIView (SRAccessibilityHitTest)
 - (id)_accessibilityHitTest:(CGPoint)point withEvent:(UIEvent *)event;
 @end

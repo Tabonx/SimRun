@@ -426,6 +426,7 @@ struct WebPage: View {
       v.loadHTMLString("""
         <meta name="viewport" content="width=device-width"><h1>Web heading</h1><p>Some <a href="#there">web link</a></p>
         <button onclick="this.textContent = 'Pressed'">Press me</button><input placeholder="Web field">
+        <p onclick="" ondblclick="this.textContent = 'Tapped twice'">Tap twice</p>
         """, baseURL: nil)
       return v
     }
@@ -436,6 +437,8 @@ struct WebPage: View {
 // Taps that land somewhere else than the element says.
 struct TapsPage: View {
   @State private var log = "none"
+  @State private var signIn = false
+  @State private var password = ""
   var body: some View {
     VStack(spacing: 20) {
       Text("Last: \(log)").accessibilityIdentifier("last")
@@ -468,6 +471,13 @@ struct TapsPage: View {
     }
     .padding()
     .navigationTitle("Taps")
+    .toolbar { Button("Sign in") { signIn = true } }
+    .alert("Sign in", isPresented: $signIn) {
+      TextField("User", text: .constant(""))
+      SecureField("Password", text: $password)
+      Button("Log in") { log = "signed in" }
+      Button("Cancel", role: .cancel) { log = "cancelled" }
+    }
   }
 
   private func card(_ id: String, @ViewBuilder _ card: () -> some View) -> some View {

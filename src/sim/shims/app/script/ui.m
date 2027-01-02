@@ -162,6 +162,8 @@ static NSDictionary *SRRowsBeyond(UIScrollView *s) {
 }
 
 static NSMutableDictionary<NSNumber *, NSValue *> *gFingersDown;
+static CGPoint gLastTouch;
+static const CGFloat kTapSeparation = 45;   // how far apart UIKit lets the two taps of a double tap be (-allowableMovement)
 void SRCancelTouches(void) {
   [gFingersDown enumerateKeysAndObjectsUsingBlock:^(NSNumber *finger, NSValue *at, BOOL *stop) {
     SRHIDTouchFinger(finger.intValue, 4, (float)at.CGPointValue.x, (float)at.CGPointValue.y);
@@ -175,6 +177,7 @@ void SRInstallUIBindings(JSValue *native) {
   // touch(finger, phase, x, y): phase 1 began, 2 moved, 3 ended, 4 cancelled (hid.h); scene points
   ui[@"touch"] = ^(int finger, int phase, double x, double y) {
     gFingersDown[@(finger)] = phase < 3 ? @(CGPointMake(x, y)) : nil;
+    gLastTouch = CGPointMake(x, y);
     SRScriptHolds(@(finger), phase < 3);
     SRScriptPointer(CGPointMake(x, y), phase < 3);
     SRHIDTouchFinger(finger, phase, (float)x, (float)y);
@@ -288,6 +291,13 @@ void SRInstallUIBindings(JSValue *native) {
     }
     BOOL systems = SRSpringBoardIsAt(p) || (pulls && SRSpringBoardPID() && y < 35);
     return !systems && SRDropsTouches(SRViewTouchedAt(p));
+  };
+  // endsGesture(x, y): a gesture there has yet to get over the last touch (axtap.m). Not for a touch so close to the last one that the two
+  // can be a double tap
+  ui[@"endsGesture"] = ^BOOL(double x, double y) {
+    CGPoint p = CGPointMake(x, y);
+    BOOL doubleTaps = hypot(x - gLastTouch.x, y - gLastTouch.y) <= kTapSeparation;
+    return !doubleTaps && !SRSpringBoardIsAt(p) && SREndsGesture(SRViewTouchedAt(p));
   };
   ui[@"springBoardIsAt"] = ^BOOL(double x, double y) {
     return SRSpringBoardIsAt(CGPointMake(x, y));

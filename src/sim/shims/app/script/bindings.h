@@ -25,6 +25,7 @@ UIView *SRViewTouchedAt(CGPoint p);
 BOOL SRLetsTouchThrough(UIScrollView *scroll, CGPoint p);
 // Whether UIKit drops a touch on v, for an animation of v or of a view it is in.
 BOOL SRDropsTouches(UIView *v);
+BOOL SREndsGesture(UIView *v);
 BOOL SRTransitioning(void);
 
 // axweb.m: the elements of web views, which are in SRPageOf(webView) once their pages were asked with js/webpage.js.

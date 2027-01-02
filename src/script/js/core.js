@@ -204,12 +204,13 @@ const points = (...numbers) => {
   }
 };
 
-// Waits out an animation in which UIKit drops a touch at (x, y).
+// Waits out an animation in which UIKit drops a touch at (x, y), and for a while a gesture that isn't ready for another.
 const touchable = async (x, y, pulls = false) => {
   const free = () => ({ done: !native.ui.dropsTouch(x, y, pulls) });
   if (!free().done && !(await internal.poll(free, internal.defaults.timeout, 16)).done) {
     throw new Error(`UIKit drops a touch at (${x}, ${y}) while what is there is animated without .allowUserInteraction`);
   }
+  await internal.poll(() => ({ done: !native.ui.endsGesture(x, y) }), 1000, 16);
 };
 
 // Notes that an action has reached the app, to be told if the script fails: whoever runs it again would repeat it. `what` is the call as
