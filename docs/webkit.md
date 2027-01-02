@@ -26,6 +26,8 @@ executable's entry point is `NSExtensionMain`, `main` never runs.
 - **LaunchServices' database.** The Networking process forwards lsd's database to every WebContent process, which waits up to **5
   s** for it before its first load. In the extensions `getSystemContentDatabaseObject4WebKit:` and
   `addDatabaseChangeObserver4WebKit:` hand out an empty one at once.
+- **Types of files.** WebKit shows a page from a file (`loadFileURL:allowingReadAccessToURL:`) only if it knows the MIME type, which
+  lsd would tell. The extensions get it from `types.m`, as apps do.
 - Tiles are IOSurfaces of the GPU process. They are real surfaces of the Mac, so the app's render server draws them.
 
 ## Taps on a page

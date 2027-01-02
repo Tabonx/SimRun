@@ -1,4 +1,4 @@
-// WebTest — a WKWebView showing inline HTML (with JS) or a URL (argv[1]); logs navigation progress to stdout.
+// WebTest — a WKWebView showing inline HTML (with JS) or a URL (argv[1], a file with its folder); logs navigation progress to stdout.
 // WEBTEST_DUMP=1: print the web view's layer tree 2 s after each finished navigation.
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
@@ -24,7 +24,10 @@ static CFTimeInterval gStart;
     [self.view addSubview:self.web];
     NSArray *args = NSProcessInfo.processInfo.arguments;
     NSString *url = args.count > 1 && [args[1] containsString:@"://"] ? args[1] : nil;
-    if (url) {
+    if ([url hasPrefix:@"file:"]) {
+        NSURL *file = [NSURL URLWithString:url];
+        [self.web loadFileURL:file allowingReadAccessToURL:file.URLByDeletingLastPathComponent];
+    } else if (url) {
         [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url]]];
     } else {
         [self.web loadHTMLString:@"<meta name=viewport content='width=device-width'><body style='font:24px -apple-system;background:#cef;padding:40px'>"
