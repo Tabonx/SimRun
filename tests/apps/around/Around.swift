@@ -1,6 +1,7 @@
 // Around: what the system shows around an app (docs/springboard.md): permission alerts, banners, Live
 // Activities, its icon and widget on the Home Screen. Each button starts one, and each answer is a line on stdout and the
-// text at the bottom. `-do <button>` presses it at launch. With `-pulse` the whole app is in an animation without end.
+// text at the bottom, but for the location's authorization, which also comes unasked and is only on stdout. `-do <button>`
+// presses it at launch. With `-pulse` the whole app is in an animation without end.
 import ActivityKit
 import AppTrackingTransparency
 import AuthenticationServices
@@ -20,9 +21,12 @@ import WidgetKit
   var event = ""
 }
 
-nonisolated func event(_ line: String) {
+nonisolated func log(_ line: String) {
   print("event: \(line)")
   fflush(stdout)
+}
+nonisolated func event(_ line: String) {   // shown until the next one
+  log(line)
   DispatchQueue.main.async { Last.shared.event = line }
 }
 
@@ -160,7 +164,7 @@ nonisolated func event(_ line: String) {
     event("response \(r.actionIdentifier) \((r as? UNTextInputNotificationResponse)?.userText ?? "")")
   }
   nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-    event("location authorization \(manager.authorizationStatus.rawValue) accuracy \(manager.accuracyAuthorization.rawValue)")
+    log("location authorization \(manager.authorizationStatus.rawValue) accuracy \(manager.accuracyAuthorization.rawValue)")
   }
   nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     event("location \(locations.last!.coordinate.latitude)")
