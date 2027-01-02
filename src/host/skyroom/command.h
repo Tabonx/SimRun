@@ -48,5 +48,5 @@ NSString *Parse(const Command *command, NSArray<NSString *> *args, NSMutableDict
 NSString *Overview(void);
 NSString *HelpFor(NSString *name);   // a command's, or that of all whose names start with this word ("state"); nil if there is none
 NSString *HelpForAll(void);
-int WrongUsage(NSString *name);
+int WrongUsage(NSString *name, NSString *problem);
 int Usage(void);   // WrongUsage() of the command that runs

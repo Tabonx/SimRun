@@ -138,6 +138,12 @@ class Exits(unittest.TestCase):
             with self.subTest(wrong):
                 status, reply = skyroom_json(*wrong)
                 self.assertEqual((status, reply["error"]["code"]), (2, "usage"))
+        for surplus, says in ((["test", "-d", "iPhone", "Duo", "Some.xctestrun"], 'not Duo and Some.xctestrun. A device with spaces in its name needs quotes: -d "iPhone Duo", usage:'),
+                              (["test", "Some.xctestrun", "LoginTests"], "test takes one argument, not Some.xctestrun and LoginTests, usage:"),
+                              (["status", "SUI"], "status takes no argument, not SUI, usage:")):
+            result = skyroom(*surplus)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(says, result.stderr.splitlines()[0])
         self.assertEqual(skyroom_json("webinspector", "NoSuchApp")[0], 4)
         self.assertIn("# Driving iOS and macOS apps", skyroom_json("skill")[1]["text"])
         self.assertIn("skyroom eval <app> --snapshot", skyroom("snapshot", "SUI").stderr)

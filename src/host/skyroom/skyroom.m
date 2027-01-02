@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
         return Unknown(first);
       }
       FollowServer(argv);
-      return WrongUsage(first);
+      return WrongUsage(first, nil);
     }
     NSUInteger named = [gCommand->name componentsSeparatedByString:@" "].count;
     NSMutableDictionary *options = [NSMutableDictionary dictionary];
@@ -97,7 +97,12 @@ int main(int argc, char **argv) {
     if (problem) {
       return FailWith(Error(@"usage", @"%@", problem), nil);
     }
-    if (arguments.count < gCommand->least || arguments.count > gCommand->most) {
+    if (arguments.count > gCommand->most) {
+      NSString *most = !gCommand->most ? @"no argument" : gCommand->most == 1 ? @"one argument" : [NSString stringWithFormat:@"%lu arguments", gCommand->most];
+      NSString *quote = options[@"device"] ? @". A device with spaces in its name needs quotes: -d \"iPhone Duo\"" : @"";
+      return WrongUsage(gCommand->name, [NSString stringWithFormat:@"%@ takes %@, not %@%@", gCommand->name, most, [arguments componentsJoinedByString:@" and "], quote]);
+    }
+    if (arguments.count < gCommand->least) {
       return Usage();
     }
     return gCommand->run(options, arguments);

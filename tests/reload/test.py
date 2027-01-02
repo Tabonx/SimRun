@@ -563,6 +563,11 @@ let package = Package(name: "Flat", platforms: [.macOS(.v15)], targets: [
     ask_builders(flat, b"?")
     shutil.rmtree(app.project / "flat-build")
     skyroom_build(app, "without its build folder", says="with xcodebuild, for the build folder is new", folder="Flat")
+    skyroom_build(app, "another action, with the other arguments of the last build", says=FIRST_BUILD, arguments=["build"], folder="Flat")
+    skyroom_build(app, "the action before, with the arguments it had", arguments=["build-for-testing"], folder="Flat")
+    skyroom_build(app, "action after an option without a value", says=FIRST_BUILD, arguments=[*arguments[1:], "-quiet", "build-for-testing"], folder="Flat")
+    skyroom_build(app, "another action in its place", says=FIRST_BUILD, arguments=["build"], folder="Flat")
+    skyroom_build(app, "one action only, which the service knows", folder="Flat")
 
     empty = app.project / "Empty"
     aggregate(empty, directory="Gone")

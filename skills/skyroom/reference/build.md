@@ -11,7 +11,8 @@ stays on its screen with its state. It needs a Debug build whose build directory
 views that were added or removed.
 
 - **Build with `skyroom build`** and `xcodebuild`'s arguments. The first build is `xcodebuild`'s, the next ones take a
-  fraction of its time. Later `skyroom build` alone is enough. It prints errors and warnings only.
+  fraction of its time. Later `skyroom build` alone is enough, or with another action, `skyroom build
+  build-for-testing`. It prints errors and warnings only.
 - **Keep one `-derivedDataPath`** for the app and its tests. In another folder everything is built again.
 - **`ARCHS=arm64`** is enough: SkyRoom needs Apple silicon and runs only the arm64 part of an app. Without it Xcode compiles
   everything for Intel Macs as well.
