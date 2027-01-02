@@ -32,8 +32,8 @@ SR_HIDDEN void SRIDESessionStarted(id session);
 // daemon.m: testmanagerd's place (XCTMessagingChannel_RunnerToDaemon), as the connection XCTRunnerDaemonSession uses.
 SR_HIDDEN id SRDaemonConnection(void);
 SR_HIDDEN void SRCheckXCTest(void);   // that a UI test of a macOS app gets from XCTest what this knows of; ends the run if not
-// UI tests: launches the app afresh, `done` once it is on screen or couldn't be launched.
-SR_HIDDEN void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *));
+// UI tests: launches the app afresh, to open `url` if there is one, `done` once it is on screen or couldn't be launched.
+SR_HIDDEN void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, NSURL *url, void (^done)(NSError *));
 SR_HIDDEN void SRTerminateApp(NSString *bundleID, void (^done)(NSError *));
 // UI tests: the runner's session with the app under test (XCTRunnerAutomationSession).
 SR_HIDDEN id SRAutomationSessionForPID(int pid);

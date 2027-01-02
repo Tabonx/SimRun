@@ -415,7 +415,8 @@ ui "alerts" 0 -- 'passed SpringBoardTests/testAlertAnsweredThroughSpringBoard()'
 fi
 
 if part ui-around; then
-ui "a banner and an icon" 0 -- 'passed SpringBoardTests/testBannerOpensTheApp()' 'passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()'
+ui "a banner, an icon and a URL" 0 -- 'passed SpringBoardTests/testBannerOpensTheApp()' 'passed SpringBoardTests/testIconOnTheHomeScreenOpensTheApp()' \
+  'passed SpringBoardTests/testURLOpensTheApp()'
 fi
 
 # one of each kind of wait that the clock leaves out: for an element, an animation, a gesture, another app, another process

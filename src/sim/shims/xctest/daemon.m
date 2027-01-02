@@ -234,7 +234,7 @@ static void Set(NSString *key, NSString *value, void (^done)(NSError *)) {
 static NSUInteger gHeld;   // the modifier keys in a macOS app, as XCUIKeyModifierFlags
 
 // Launches the app through SkyRoom; `done` when it is on screen and answers, or couldn't be launched.
-static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *)) {
+static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, NSURL *url, void (^done)(NSError *)) {
   NSDictionary *plan = SRTestPlan();
   NSMutableDictionary *request = [plan[@"launch"] mutableCopy];
   NSMutableDictionary *env = [NSMutableDictionary dictionaryWithDictionary:request[@"env"]];
@@ -256,6 +256,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, v
   request[@"env"] = list;
   request[@"argv"] = [@[ t.path ] arrayByAddingObjectsFromArray:arguments ?: @[]];
   request[@"cwd"] = @"/";
+  request[@"launch"] = url ? @{ @"name": @"openurl", @"args": @{ @"url": url.absoluteString } } : nil;
 
   struct sockaddr_un address;
   int server = socket(AF_UNIX, SOCK_STREAM, 0), pair[2];
@@ -357,7 +358,7 @@ static void BringForward(SRTarget *t, void (^done)(NSError *)) {
 }
 
 // Launching an app that runs brings it back: XCUIApplication's launch() terminates it first, activate() doesn't.
-void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, void (^done)(NSError *)) {
+void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, NSURL *url, void (^done)(NSError *)) {
   SRTarget *t = TargetFor(bundleID, path.length ? path : nil);
   if (t == SpringBoard()) {
     WithSpringBoard(YES, done);
@@ -366,7 +367,7 @@ void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDicti
   } else if (TARGET_OS_OSX && Foreground() && Foreground() != t) {
     done(Error([NSString stringWithFormat:@"skyroom test runs one macOS app at a time: terminate %@ before %@ is launched", Foreground().bundleID, bundleID]));
   } else if (t.state == SRNotRunning) {
-    Launch(t, arguments, environment, done);
+    Launch(t, arguments, environment, url, done);
   } else {
     BringForward(t, done);
   }
@@ -641,11 +642,11 @@ static void ForgetLocation(void) {
 }
 - (void)_XCT_launchApplicationWithBundleID:(NSString *)bundleID path:(NSString *)path arguments:(NSArray *)arguments
                                environment:(NSDictionary *)environment completion:(void (^)(NSError *))completion {
-  SRLaunchApp(bundleID, path, arguments, environment, completion);
+  SRLaunchApp(bundleID, path, arguments, environment, nil, completion);
 }
 - (void)_XCT_launchApplicationWithBundleID:(NSString *)bundleID arguments:(NSArray *)arguments environment:(NSDictionary *)environment
                                 completion:(void (^)(NSError *))completion {
-  SRLaunchApp(bundleID, nil, arguments, environment, completion);
+  SRLaunchApp(bundleID, nil, arguments, environment, nil, completion);
 }
 - (void)_XCT_terminateApplicationWithBundleID:(NSString *)bundleID pid:(int)pid completion:(void (^)(NSError *))completion {
   Terminate(TargetFor(bundleID, nil), completion);
@@ -797,7 +798,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     completion(NO, Error([NSString stringWithFormat:@"no app of the test run opens %@", url]));
     return;
   }
-  SRLaunchApp(t.bundleID, nil, nil, nil, ^(NSError *error) {
+  SRLaunchApp(t.bundleID, nil, nil, nil, nil, ^(NSError *error) {
     if (error) {
       completion(NO, error);
       return;

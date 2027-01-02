@@ -345,6 +345,10 @@ static id ToRun(NSArray *tests, NSArray *all) {
 
 // Launching the app under test, which XCUITest leaves to Xcode: the launch's progress ends with 1.
 - (id)_XCT_launchProcessWithPath:(NSString *)path bundleID:(NSString *)bundleID arguments:(NSArray *)arguments environmentVariables:(NSDictionary *)environment {
+  return [self _XCT_openURL:nil processPath:path bundleID:bundleID arguments:arguments environmentVariables:environment];
+}
+- (id)_XCT_openURL:(NSURL *)url processPath:(NSString *)path bundleID:(NSString *)bundleID arguments:(NSArray *)arguments
+    environmentVariables:(NSDictionary *)environment {
   DTXRemoteInvocationReceipt *launched = [NSClassFromString(@"DTXRemoteInvocationReceipt") new];
   NSNumber *token;
   @synchronized(self) {
@@ -354,8 +358,10 @@ static id ToRun(NSArray *tests, NSArray *all) {
     _launched = _launched ?: [NSMutableDictionary dictionary];
     _launched[token] = bundleID;
   }
-  SRLaunchApp(bundleID, path, arguments, environment, ^(NSError *error) {
-    [launched invokeCompletionWithReturnValue:error ? nil : @1 error:error];
+  SRTerminateApp(bundleID, ^(NSError *running) {
+    SRLaunchApp(bundleID, path, arguments, environment, url, ^(NSError *error) {
+      [launched invokeCompletionWithReturnValue:error ? nil : @1 error:error];
+    });
   });
   return Receipt(token);
 }
