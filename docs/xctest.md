@@ -100,11 +100,22 @@ user's pointer, keyboard and menu bar are left alone.
 
 `XCTEST_VERBOSE=1 skyroom test -v …` prints every request and XCTest's own debug log.
 
+## Coverage
+
+`--coverage` compares what a build with `-enableCodeCoverage YES` counted with what git says has changed (`coverage.m`).
+
+- **The counters** lie in a file that each process maps (`%c` in `LLVM_PROFILE_FILE`), so those of a test that crashes or is stopped, and of
+  an app that its test ends, are there too. Without `%c` a process writes them when it exits, and one that is killed leaves an empty file.
+- **The binaries** with `__llvm_covmap` are looked for in everything the test targets name, and `xcrun llvm-cov` joins them with the counters.
+- **Changed lines** are those of `git diff --merge-base` and of files that git doesn't have yet, in the repository of the current directory.
+  Files that import XCTest or Testing are left out: what doesn't run there is mostly what a failure would do.
+- Lines with only a brace or a comment count neither as run nor as missed.
+
 ## Not supported
 
 - Device buttons but Home, `performAccessibilityAudit()`, Siri, pressure and key code events, which fail with an error that says
   so.
 - In UI tests of macOS apps also scrolling and dragging while a menu is open, pictures of a second display, the keys from F13 up and a second
   app at the same time, which fail in the same way. Items in the right of the menu bar aren't found.
-- Code coverage, performance baselines, screen recordings.
+- Performance baselines, screen recordings.
 - A failed `@MainActor` async test with `continueAfterFailure = false` hangs until its timeout, in the Simulator too.

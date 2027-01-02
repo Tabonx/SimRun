@@ -3,6 +3,7 @@
 #import "../client.h"
 #import "closed/closed.h"
 #import "running/running.h"
+#import "coverage.h"
 #import "testtarget.h"
 #include <copyfile.h>
 #include <fcntl.h>
@@ -117,6 +118,8 @@ extern char **environ;
 @property NSDictionary *options;
 @property NSDictionary<NSString *, NSString *> *variables;   // for the tests' process and the app
 @property NSArray<NSString *> *appArguments;
+@property NSArray<NSString *> *covered;   // with --coverage: the binaries that count their lines
+@property NSDictionary<NSString *, NSIndexSet *> *changed;
 @property NSTimeInterval timeout;
 @property BOOL verbose, list;
 @end
@@ -296,6 +299,9 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   if (self.variables[@"CLOCK_RATE"]) {
     env[@"CLOCK_SHARED"] = clock;
   }
+  if (self.covered) {   // %c: written as the lines run, for a process that is killed. %4m: one that starts again adds to the same files
+    env[@"LLVM_PROFILE_FILE"] = [clock stringByAppendingString:@"-%c%4m.profraw"];
+  }
   NSMutableArray *list = [NSMutableArray array];
   for (NSString *k in env) {
     [list addObject:[NSString stringWithFormat:@"%@=%@", k, env[k]]];
@@ -316,6 +322,7 @@ static void AddCase(NSMutableDictionary *result, NSString *status, NSNumber *dur
   launch[@"device"] = self.options[@"device"];
   AskForRuntime(launch, self.options);
   launch[@"headless"] = self.options[@"window"] ? nil : @YES;
+  launch[@"writable"] = self.covered && !target.isMac ? @[ _directory ] : nil;
   char server[1024];
   skyroomd_socket_path(server, sizeof server);
   NSMutableDictionary *plan = [@{ @"app": target.app, @"launch": launch, @"server": @(server),
@@ -726,14 +733,21 @@ static NSSet<NSString *> *ProfilesOf(NSString *app) {   // nil: SkyRoom didn't s
     return failed.count ? 1 : 0;
   }
   NSUInteger passed = _results.count - failed.count - skipped;
+  NSString *problem = nil;
+  NSDictionary *coverage = self.covered && _results.count ? Coverage(self.covered, _directory, self.changed, &problem) : nil;
   if (gJSON) {
-    PrintJSON(@{ @"summary": @{ @"tests": @(_results.count), @"passed": @(passed), @"failed": @(failed.count), @"skipped": @(skipped), @"duration": @(seconds) } });
+    NSMutableDictionary *summary = [@{ @"tests": @(_results.count), @"passed": @(passed), @"failed": @(failed.count), @"skipped": @(skipped), @"duration": @(seconds) } mutableCopy];
+    summary[@"coverage"] = coverage;
+    PrintJSON(@{ @"summary": summary });
   } else {
     if (failed.count) {
       puts("\nFailed:");
       for (NSDictionary *r in failed) {
         printf("  %s/%s\n", [r[@"target"] UTF8String], [r[@"test"] UTF8String]);
       }
+    }
+    if (coverage) {
+      PrintCoverage(coverage);
     }
     printf("\n%lu tests: %lu passed, %lu failed, %lu skipped (%.1f s)\n", _results.count, passed, failed.count, skipped, seconds);
   }
@@ -748,6 +762,9 @@ static NSSet<NSString *> *ProfilesOf(NSString *app) {   // nil: SkyRoom didn't s
     if (![self hasSelected:only]) {
       return Fail(@"no test ran for --only %@", only);
     }
+  }
+  if (problem) {
+    return Fail(@"cannot tell which lines ran: %@", problem);
   }
   return failed.count ? 1 : 0;
 }
@@ -880,6 +897,9 @@ static int Test(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   if (!err && o[@"record"] && !o[@"replay"]) {   // the app starts anew for each test, and with it a plain recording
     err = @"--record goes with --replay of the same file here";
   }
+  if (!err && o[@"since"] && !o[@"coverage"]) {
+    err = @"--since goes with --coverage";
+  }
   err = err ?: DeterminismVariables(o, variables);
   NSInteger jobs = o[@"jobs"] ? [o[@"jobs"] integerValue] : 1;
   err = err ?: jobs < 1 ? @"--jobs takes a number from 1" : nil;
@@ -917,6 +937,19 @@ static int Test(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
   for (TestTarget *t in all) {
     if (Select(t, o[@"only"], o[@"skip"], names)) {
       [targets addObject:t];
+    }
+  }
+  if (o[@"coverage"] && !o[@"list"]) {
+    run.covered = CoveredBinaries(all);
+    NSString *why = nil;
+    run.changed = ChangedLines(o[@"since"], &why);
+    err = !run.covered.count ? @"this build doesn't count which lines run. Build it with -enableCodeCoverage YES" : o[@"since"] ? why : nil;
+    if (err) {
+      [run cleanUp];
+      return Fail(@"%@", err);
+    }
+    if (!run.changed) {
+      fprintf(stderr, "skyroom: git can't tell what has changed, so --coverage is about all files here: %s\n", why.UTF8String);
     }
   }
   run.options = o;
@@ -958,6 +991,8 @@ const Command TestCommand = {
                      { @"--replay", @"<file.har>", @"replay", @"answer the HTTP requests from a recording" },
                      { @"--record", @"<file.har>", @"record", @"with --replay of the same file: the requests it doesn't have yet come from the network and are added" },
                      { @"--window", nil, @"window", @"show the app, with sound" },
+                     { @"--coverage", nil, @"coverage", @"print the lines that differ from the last commit and that no test ran; without git, how many of each file ran. Takes a build with -enableCodeCoverage YES" },
+                     { @"--since", @"<commit>", @"since", @"with --coverage: also what the branch has committed since it left this one, such as origin/main" },
                      { @"--junit", @"<file.xml>", @"junit", @"write a JUnit report too" },
                      { @"--attachments", @"<folder>", @"attachments", @"keep what the tests attach, such as screenshots; --json gives each one's name and path" },
                      { @"-v, --verbose", nil, @"verbose", @"print what the tests and the app print, also of tests that pass; with --json on stderr" },
