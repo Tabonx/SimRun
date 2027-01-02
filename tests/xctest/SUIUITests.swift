@@ -56,8 +56,10 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
-    func testTextFieldTakesText() {
+    func testTextFieldTakesText() throws {
         let field = app.textFields["Type here"]
+        XCTAssertEqual(field.value as? String, "Type here")
+        XCTAssertNil(try field.snapshot().value)
         field.tap()
         field.typeText("Žluťoučký kůň 1")
         XCTAssertEqual(field.value as? String, "Žluťoučký kůň 1")
