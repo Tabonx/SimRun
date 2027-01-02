@@ -144,7 +144,7 @@ static BOOL IsSwift(NSString *argument) {
   if (![command containsObject:@"-explicit-module-build"]) {   // a precompiled bridging header is there too, or was a temporary file
     [command addObject:@"-disable-bridging-pch"];
   }
-  [command addObjectsFromArray:@[ @"-driver-print-jobs", @"-driver-batch-count", @"1", @"-driver-filelist-threshold", @"1000000" ]];
+  [command addObjectsFromArray:@[ @"-driver-print-jobs", @"-driver-batch-count", @"1" ]];
   if (![command containsObject:@"-enable-batch-mode"] && ![command containsObject:@"-whole-module-optimization"] && ![command containsObject:@"-wmo"]) {
     [command addObject:@"-enable-batch-mode"];
   }
@@ -156,7 +156,8 @@ static BOOL IsSwift(NSString *argument) {
   NSSet *flags = [NSSet setWithObjects:@"-primary-file", @"-emit-reference-dependencies", @"-index-system-modules", @"-index-ignore-clang-modules", nil];
   NSSet *options = [NSSet setWithObjects:@"-o", @"-emit-dependencies-path", @"-emit-const-values-path", @"-emit-reference-dependencies-path",
                                          @"-serialize-diagnostics-path", @"-index-unit-output-path", @"-index-store-path", @"-const-gather-protocols-file",
-                                         @"-supplementary-output-file-map", @"-emit-module-doc-path", @"-emit-module-source-info-path",
+                                         @"-supplementary-output-file-map", @"-filelist", @"-primary-filelist", @"-output-filelist",
+                                         @"-index-unit-output-path-filelist", @"-emit-module-doc-path", @"-emit-module-source-info-path",
                                          @"-emit-objc-header-path", @"-emit-tbd-path", @"-emit-abi-descriptor-path", @"-num-threads", nil];
   for (NSString *line in [[[NSString alloc] initWithData:printed encoding:NSUTF8StringEncoding] componentsSeparatedByString:@"\n"]) {
     NSArray<NSString *> *job = Words(line);
