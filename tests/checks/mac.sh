@@ -8,10 +8,6 @@ says() { grep -qF -- "$1" $TMP/out || fail "$2 doesn't say \"$1\""; }
 start() { skyroom run --detach --headless --mute "$@" > $TMP/out 2>&1; }
 # the folders a server or an app has taken, and keeps from others
 folders() { lsof -a -p $1 -Fn | sed -n 's,^n\(.*skyroom.*\.mac/run-[0-9]*\)\.lock$,\1,p'; }
-let_go() {   # <server>: it has deleted what its apps had
-  for i in {1..50}; do [[ -z $(folders $1) ]] && return; sleep 0.1; done
-  fail "left copies: $(folders $1)"
-}
 server_pid() { skyroom status --json | answer '["pid"]'; }
 app_pid() { skyroom list --json | answer '["apps"][0]["pid"]'; }
 answer() { python3 -c "import json, sys; print(json.load(sys.stdin)$1)"; }
@@ -96,7 +92,35 @@ runs() {
   MACTEST_CRASH=1 start $app; (( $? == 6 )) || fail "status of a crash at launch"
   says "asked to crash at launch" "run"
   MACTEST_CRASH=1 skyroom run --headless --mute $app > $TMP/out 2>&1; (( $? > 128 )) || fail "status of an attached crash"
-  let_go $server
+
+  # the next run takes the copy of the last one, unless a file of the app or of the copy has changed
+  local again=$'Zpr\u00e1vy.app'   # in a folder the letter is two characters
+  cp -Rc $app $TMP/$again
+  copied() {   # <what the copy has to say>: sets $copy and $made
+    start $TMP/$again || fail "launch a copy that says $1"
+    copy=$(folders $(app_pid))/$again/Contents
+    skyroom quit MacTest || fail "quit"
+    made=$(stat -f %i $copy/MacOS/MacTest)
+    [[ $(<$copy/Resources/said) == $1 ]] || fail "the copy says $(<$copy/Resources/said), not $1"
+  }
+  say() { print $1 > $TMP/$again/Contents/Resources/said; touch -r $app $TMP/$again/Contents/Resources/said; }   # at no other time
+  mkdir $TMP/$again/Contents/Resources
+  say first
+  copied first; before=$made
+  touch $copy/../../beside
+  copied first; [[ $made == $before ]] || fail "a copy of an app that hasn't changed was made again"
+  [[ ! -e $copy/../../beside ]] || fail "a run finds what the last one left beside its copy"
+  say second
+  copied second
+  print spoiled > $copy/Resources/said
+  copied second
+  for i in {1..50}; do (( $(folders $server | sort -u | wc -l) <= 2 )) && break; sleep 0.1; done
+  (( $(folders $server | sort -u | wc -l) <= 2 )) || fail "copies pile up: $(folders $server)"
+  start $TMP/$again || fail "launch an app that leaves a program running"
+  before=$(folders $(app_pid))/$again/Contents
+  [[ $(skyroom eval MacTest "return objc.send('Probe', 'leaveASleepingProgram')") == 0 ]] || fail "start a program"
+  skyroom quit MacTest || fail "quit"
+  copied second; [[ $copy != $before ]] || fail "a run is in a folder where a program of the last one still runs"
 }
 
 refused() {
@@ -152,15 +176,22 @@ alone() {
   start $APPS/Hello.app   # only a server: an app would take the folder for its own copy
   for i in {1..50}; do [[ ! -e $copy/ours ]] && break; sleep 0.1; done
   [[ ! -e $copy/ours ]] || fail "its copy is still there"
-  start $APPS/MacTest.app || fail "launch once more"
+  cp -Rc $APPS/MacTest.app $TMP/MacTest.app
+  start $TMP/MacTest.app || fail "launch once more"
+  copy=$(folders $(app_pid))
+  touch $copy/ours
+  skyroom quit MacTest || fail "quit"
+  skyroom stop > /dev/null
+  for i in {1..50}; do [[ ! -e $copy/ours ]] && break; sleep 0.1; done
+  [[ ! -e $copy/ours ]] || fail "SkyRoom left a copy as it was stopped"
 
   # an app with a folder that can't be written to leaves its copy
+  start $TMP/MacTest.app || fail "launch for the last time"
   copy=$(folders $(app_pid))
   mkdir $copy/kept && touch $copy/kept/file && chmod 555 $copy/kept || fail "$copy is gone"
   trap 'chmod 755 $copy/kept; rm -rf $copy' EXIT
   skyroom quit MacTest || fail "quit"
-  let_go $(server_pid)
-  start $APPS/MacTest.app || fail "launch beside a copy that can't be deleted"
+  start $TMP/MacTest.app || fail "launch beside a copy that can't be deleted"
   [[ -f $copy/kept/file && $(folders $(app_pid)) != $copy ]] || fail "the copy was deleted, so this checked nothing"
 }
 $PART

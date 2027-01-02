@@ -9,8 +9,12 @@ or has no windows at all.
 ## The copy
 
 Each run gets a copy of the app in the user's temporary folder, signed ad hoc without the hardened runtime, or dyld would insert
-nothing. The copy is deleted when the run has ended, so a relaunch always runs what was built last.
+nothing.
 
+- macOS checks each new file with code as it is first run, which takes longer than to copy and sign a small app. So the server keeps the
+  copy when a run has ended, and the next run takes it if no file of the app or of the copy has changed since, by inode and `ctime`.
+  Otherwise it is made again, so a relaunch always runs what was built last. A server that ends deletes its copies. One where a program of
+  the app still has the lock goes when the folder is used again, or as the next server starts.
 - macOS kills an ad hoc signed app at its start if it has an entitlement that takes a provisioning profile
   (`com.apple.developer.*`, `keychain-access-groups`). So the copy has no entitlements. Whoever asks in the app's process gets those
   of the original: `entitlements.m` answers for the kernel (`csops`), which `SecTask` and XPC ask, and in `SecCode`. A program that

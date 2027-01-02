@@ -273,7 +273,7 @@ BOOL SRHasTests(NSDictionary *run);   // whether the `run` request is one of `sk
 - (NSString *)prepareMacRun:(SRRequest *)r request:(NSDictionary *)d;   // why it can't run, or nil
 - (void)copyMacAppOf:(SRRequest *)r then:(dispatch_block_t)done;
 - (NSString *)spawnMac:(SRRequest *)r;       // which has its session; why it can't, or nil
-- (void)endMac:(SRRequest *)r;               // it has ended, or won't start: deletes what it had on disk beside its data
+- (void)endMac:(SRRequest *)r;               // it has ended, or won't start
 - (NSDictionary *)onlyForIOS:(NSString *)what app:(NSString *)app;   // the error for an app that is a macOS one
 @end
 
