@@ -19,6 +19,26 @@ await app.getByTestId('name').fill('Ann');
 await app.getByTestId('email').fill('ann@example.com');
 await expect(app.getByTestId('email')).toHaveValue('ann@example.com');
 
+// the `id` of a text is the text's, next to a test ID as well
+await show(`<output id=guests data-testid=guest-count>2</output><div data-testid=result><p id=total>5 EUR</p></div>
+  <p id=save>Saved</p><button data-testid=save>Save</button><div id=page><p>Loading</p></div><p id=around><button id=inside>Go</button></p>
+  <p id=error style="visibility: hidden">Required <b id=why style="visibility: visible">Why?</b></p>`);
+await expect(app.getByTestId('error')).toBeHidden();
+await expect(app.getByText('Required')).toHaveCount(0);
+await expect(app.getByTestId('why')).toBeVisible();
+await web.evaluate(() => { document.getElementById('error').style.visibility = ''; });
+await expect(app.getByText('Required')).toBeVisible();
+for (const id of ['guests', 'guest-count']) {
+  await expect(app.getByTestId(id)).toHaveText('2');
+}
+for (const id of ['result', 'total']) {
+  await expect(app.getByTestId(id)).toHaveText('5 EUR');
+}
+await expect(app.getByTestId('save')).toHaveText('Saved');
+for (const id of ['page', 'around']) {
+  await expect(app.getByTestId(id)).toHaveCount(0);
+}
+
 // an `id` comes before the same test ID
 await show('<label data-testid=name for=name>Name</label><input id=name><button data-testid=save>Publish</button><button id=save>Save</button>');
 await app.getByTestId('name').fill('Ann');

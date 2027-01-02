@@ -49,7 +49,7 @@ await shows(`
     textbox "Due" value="2026-01-02"
     button "Send"
     button "Later" disabled
-    text "Nothing"`);
+    text "Nothing" #did`);
 await field('Email').fill('ann@example.com');
 await get('checkbox', 'Gift').check();
 await get('radio', 'Cash').check();
