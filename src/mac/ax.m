@@ -699,6 +699,9 @@ static NSString *CoverAt(CGPoint p, id e) {
   if (!drawn || IsIn(drawn, e) || IsIn(e, drawn)) {
     return nil;
   }
+  if (hit == own && ![ViewOf(drawn) isDescendantOf:own]) {   // of a view around it, which gets no click there
+    return nil;
+  }
   NSDictionary *record = Record(drawn, @[], CGRectInfinite, 0);
   return [acting containsObject:record[@"role"]] ? [NSString stringWithFormat:@"the %@ \"%@\"", record[@"role"], record[@"name"]] : nil;
 }
