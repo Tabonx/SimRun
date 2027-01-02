@@ -22,7 +22,10 @@ typedef enum { SRBatteryDraining, SRBatteryCharging, SRBatteryCharged } SRBatter
 @interface NSObject (SRStatusBar)
 - (id)initWithStyle:(long long)style;
 - (void)setTargetScreen:(UIScreen *)screen;
+- (UIScreen *)targetScreen;
 - (void)setOrientation:(long long)orientation;
+- (void)setPreferredAxis:(UIAxis)axis;   // iOS 27.3
+- (long long)statusBarAxis;               // 1: vertical
 - (void)setStyle:(long long)style;
 - (void)setStyle:(long long)style forPartWithIdentifier:(NSString *)part;
 - (void)updateWithData:(id)data;
@@ -158,16 +161,32 @@ static Class BarClass(void) {
 
 CGFloat SRStatusBarHeight(long orientation) {
   Class c = BarClass() ?: NSClassFromString(@"_UIStatusBar");
-  return [c intrinsicContentSizeForTargetScreen:UIScreen.mainScreen orientation:orientation onLockScreen:NO].height;
+  return [c intrinsicContentSizeForTargetScreen:SRScenesScreen() orientation:orientation onLockScreen:NO].height;
+}
+
+// A bar keeps the layout of its first screen.
+static void MakeBar(UIScreen *screen) {
+  [gBar removeFromSuperview];
+  gBar = [[BarClass() alloc] initWithStyle:0];
+  [gBar setTargetScreen:screen];
+  NSString *language = [NSLocale canonicalLanguageIdentifierFromString:DeviceLocale().localeIdentifier];
+  gBar.semanticContentAttribute = [NSLocale characterDirectionForLanguage:language] == NSLocaleLanguageDirectionRightToLeft
+      ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+  [gWindow addSubview:gBar];
 }
 
 static void Update(void) {
   if (!gBar || !gClientSettings) {
     return;
   }
-  CGSize portrait = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
+  UIScreen *screen = SRScenesScreen();
+  if ([gBar targetScreen] != screen) {
+    MakeBar(screen);
+  }
+  CGSize portrait = screen.fixedCoordinateSpace.bounds.size;
   CGSize size = UIInterfaceOrientationIsLandscape(gOrientation) ? CGSizeMake(portrait.height, portrait.width) : portrait;
-  CGFloat height = SRStatusBarHeight(gOrientation);
+  BOOL inner = screen != UIScreen.mainScreen;   // of a phone that folds: there is a bar in landscape too
+  CGFloat height = SRStatusBarHeight(inner ? UIInterfaceOrientationPortrait : gOrientation);
   BOOL hidden = [gClientSettings statusBarHidden] || height == 0 || [SRSetting(@"status-bar") isEqualToString:@"off"];
   [UIView performWithoutAnimation:^{
     gWindow.frame = CGRectMake(0, 0, size.width, size.height);
@@ -175,6 +194,9 @@ static void Update(void) {
     gBar.hidden = hidden;
     gBar.alpha = [gClientSettings respondsToSelector:@selector(statusBarAlpha)] ? [gClientSettings statusBarAlpha] : 1;
     [gBar setOrientation:gOrientation];
+    if ([gBar respondsToSelector:@selector(setPreferredAxis:)] && [gClientSettings respondsToSelector:@selector(statusBarAxis)]) {
+      [gBar setPreferredAxis:[gClientSettings statusBarAxis] ? UIAxisVertical : UIAxisHorizontal];
+    }
     [gBar setStyle:[gClientSettings statusBarModernStyle]];
     NSDictionary *parts = [gClientSettings respondsToSelector:@selector(statusBarPartStyles)] ? [gClientSettings statusBarPartStyles] : nil;
     [parts enumerateKeysAndObjectsUsingBlock:^(NSString *part, NSNumber *style, BOOL *stop) {
@@ -206,7 +228,7 @@ static void DrawAfter(uint64_t frame, int more) {
     dot = dot ?: [CALayer layer];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    dot.frame = CGRectMake(0, 0, 1 / UIScreen.mainScreen.scale, 1 / UIScreen.mainScreen.scale);
+    dot.frame = CGRectMake(0, 0, 1 / SRScenesScreen().scale, 1 / SRScenesScreen().scale);
     dot.backgroundColor = [UIColor colorWithWhite:0 alpha:0.001 * more].CGColor;
     [gWindow.layer addSublayer:dot];
     [CATransaction commit];
@@ -223,14 +245,9 @@ static void Build(void) {
   }
   // Traits reach views only in a window: the bar's text turns white through its dark style. This one belongs to no scene
   // and UIKit never shows it, so nothing in the app lists it.
-  gWindow = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+  gWindow = [[UIWindow alloc] initWithFrame:SRScenesScreen().bounds];
   gWindow.layer.hidden = NO;
-  gBar = [[c alloc] initWithStyle:0];
-  [gBar setTargetScreen:UIScreen.mainScreen];
-  NSString *language = [NSLocale canonicalLanguageIdentifierFromString:DeviceLocale().localeIdentifier];
-  gBar.semanticContentAttribute = [NSLocale characterDirectionForLanguage:language] == NSLocaleLanguageDirectionRightToLeft
-      ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
-  [gWindow addSubview:gBar];
+  MakeBar(SRScenesScreen());
   gContext = [CAContext remoteContextWithOptions:@{}];
   gContext.layer = gWindow.layer;
   Update();

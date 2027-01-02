@@ -9,6 +9,7 @@
 #include "hid/hid.h"
 #include "render/pace.h"
 #include "keyboard/keyboard.h"
+#include "scenes/scenes.h"
 #include "springboard/springboard.h"
 #include "statusbar/statusbar.h"
 #include "textinput/textinput.h"
@@ -220,7 +221,7 @@ void SRInstallUIBindings(JSValue *native) {
   // { seenTop, seenBottom }, how far it can go { above, below }, and how many rows a list has there { rowsAbove, rowsBelow }; undefined
   // if nothing does. A text and a wheel are one element each, so it is what scrolls around them.
   ui[@"beyond"] = ^JSValue *(void) {
-    CGRect screen = UIScreen.mainScreen.bounds;
+    CGRect screen = SRScenesScreen().bounds;
     CGPoint middle = CGPointMake(CGRectGetMidX(screen), CGRectGetMidY(screen));
     NSArray *views = SRScrollViewsAt(middle, SRAround(SRAround(SRViewTouchedAt(middle), UIPickerView.class), UITextView.class));
     CGFloat above, below;
@@ -275,10 +276,11 @@ void SRInstallUIBindings(JSValue *native) {
   ui[@"drawHeld"] = ^{
     SRRenderDrawHeld();
   };
-  // transitioning(): a presentation, push or dismissal is running (axtap.m), or the status bar isn't in its color yet;
+  // transitioning(): a presentation, push or dismissal is running (axtap.m), the scene's settings are changing, or the status
+  // bar isn't in its color yet;
   // or SpringBoard, while it is what is shown, has such an animation or an icon to draw
   ui[@"transitioning"] = ^BOOL(void) {
-    return SRTransitioning() || SRStatusBarSettling() || SRPagesAct() || (SRSpringBoardIsShown() && SRSpringBoardTransitioning(YES));
+    return SRTransitioning() || SRScenesChanging() || SRRenderMoves() || SRStatusBarSettling() || SRPagesAct() || (SRSpringBoardIsShown() && SRSpringBoardTransitioning(YES));
   };
   ui[@"handlingInput"] = ^BOOL(void) {
     return SRHIDHoldsTouches() || SRKeyboardWorks();

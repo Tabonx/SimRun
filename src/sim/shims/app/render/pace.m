@@ -16,6 +16,7 @@ typedef struct {
 
 static os_unfair_lock gLock = OS_UNFAIR_LOCK_INIT;
 static void *gHeld;   // the code of the block that waits
+static CFRunLoopRef gHeldLoop;   // and the display it draws
 static dispatch_block_t gDraw;   // puts it on the run loop after all
 
 static int gDue;      // frames that aren't drawn yet
@@ -68,9 +69,10 @@ static void draw_when_due(CFRunLoopRef loop) {
 static void perform_block(CFRunLoopRef loop, CFTypeRef mode, dispatch_block_t block) {
   void *code = ((__bridge Block *)block)->invoke;
   os_unfair_lock_lock(&gLock);
-  BOOL covered = gHeld == code, hold = !gHeld && !is_due(loop);
+  BOOL covered = gHeld == code && gHeldLoop == loop, hold = !gHeld && !is_due(loop);
   if (hold) {
     gHeld = code;
+    gHeldLoop = loop;
   }
   os_unfair_lock_unlock(&gLock);
   DrawsOn drawsOn = atomic_load(&gDrawsOn);

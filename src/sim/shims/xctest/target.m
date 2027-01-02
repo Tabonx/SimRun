@@ -43,7 +43,7 @@ static UIWindowScene *MainScene(void) {
 }
 // From the scene's coordinates to the upright screen's.
 static CGAffineTransform SceneOnScreen(void) {
-  CGSize screen = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
+  CGSize screen = MainScene().screen.fixedCoordinateSpace.bounds.size;
   switch (MainScene().interfaceOrientation) {
     case UIInterfaceOrientationPortraitUpsideDown:
       return CGAffineTransformMake(-1, 0, 0, -1, screen.width, screen.height);

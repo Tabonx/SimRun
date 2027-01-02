@@ -16,6 +16,10 @@ typedef struct {   // SpringBoard's SBWindowControlsLayout; all zero: a full-scr
   CGPoint origin;
 } SRWindowControls;
 
+typedef struct {   // UIKit's
+  double top, left, bottom, right;
+} UIEdgeInsets;
+
 typedef struct {
   double topLeft, bottomLeft, bottomRight, topRight;
 } SRCorners;
@@ -56,7 +60,11 @@ extern void *xpc_make_serialization(xpc_object_t object, size_t *size);
 - (CGRect)frameForSensorRegionInBounds:(CGRect)bounds orientation:(long)orientation prefersHorizontalStatusBar:(BOOL)horizontal;
 + (CGRect)statusBarOcclusionRectForWindowScene:(id)scene interfaceOrientation:(long)orientation screenType:(NSUInteger)type
     statusBarHidden:(BOOL)hidden statusBarAxis:(NSUInteger)axis inReferenceSpace:(BOOL)reference;
-+ (id)regionWithIdentifier:(NSString *)identifier referenceFrame:(CGRect)frame type:(NSUInteger)type;
++ (id)regionWithIdentifier:(NSString *)identifier referenceFrame:(CGRect)frame type:(NSUInteger)type active:(BOOL)active
+                   margins:(UIEdgeInsets)margins metadata:(id)metadata;
+- (id)initWithCompactUserInterfaceSizeClassThreshold:(double)width;
+- (id)initWithDefaultValues;
+- (double)foldRegionWidth;
 @end
 
 // What SpringBoard asks its window scene to find what of the screen is covered.
@@ -78,10 +86,12 @@ extern void *xpc_make_serialization(xpc_object_t object, size_t *size);
 @end
 
 static id Coder;
+static NSString *Screen = @"";   // SR_SHELL_INNER while it asks about that one
 
 // Each answer on its own: a SpringBoard of another iOS that lacks one still gives the rest.
 static id Ask(NSString *key, id (^question)(void)) {
   id answer = nil;
+  key = [Screen stringByAppendingString:key];
   @try {
     answer = question();
   } @catch (NSException *e) {
@@ -96,18 +106,43 @@ static id Ask(NSString *key, id (^question)(void)) {
 }
 
 // The screen, its camera and the status bar, as SBSceneRegionsUpdater has them on an iPhone Duo.
-static NSArray *Regions(CGRect screen, NSUInteger type, long orientation, BOOL statusBarHidden) {
+typedef NS_ENUM(NSUInteger, SRRegionType) { SRRegionExclusion = 1, SRRegionSurface, SRRegionBoundary };
+static id Region(NSString *name, CGRect frame, SRRegionType type, BOOL active, UIEdgeInsets margins) {
+  return [NSClassFromString(@"_UISceneRegion") regionWithIdentifier:[@"com.apple.springboard." stringByAppendingString:name]
+      referenceFrame:frame type:type active:active margins:margins metadata:nil];
+}
+static CGRect StatusBar(SRWindowScene *scene, NSUInteger type, long orientation, BOOL hidden, BOOL atTheSide) {
+  return [NSClassFromString(@"SBSafeAreaResolverUtility") statusBarOcclusionRectForWindowScene:scene interfaceOrientation:orientation
+      screenType:type statusBarHidden:hidden statusBarAxis:atTheSide inReferenceSpace:YES];
+}
+static NSArray *CoverRegions(CGRect screen, NSUInteger type, long orientation, BOOL statusBarHidden) {
+  UIEdgeInsets none = {0};
   CGRect camera = [[[NSClassFromString(@"SBSystemApertureLayoutMetrics") alloc] _initWithWindowScene:nil]
       frameForSensorRegionInBounds:screen orientation:1 prefersHorizontalStatusBar:NO];
   SRWindowScene *scene = [SRWindowScene new];
   scene._referenceBounds = screen;
   scene.covered = statusBarHidden ? camera : CGRectZero;
-  CGRect bar = [NSClassFromString(@"SBSafeAreaResolverUtility") statusBarOcclusionRectForWindowScene:scene interfaceOrientation:orientation
-      screenType:type statusBarHidden:statusBarHidden statusBarAxis:1 inReferenceSpace:YES];
-  Class region = NSClassFromString(@"_UISceneRegion");
-  return @[ [region regionWithIdentifier:@"com.apple.springboard.cover" referenceFrame:screen type:2],
-            [region regionWithIdentifier:@"com.apple.springboard.coverCamera" referenceFrame:camera type:1],
-            [region regionWithIdentifier:@"com.apple.springboard.statusBarOcclusion" referenceFrame:bar type:1] ];
+  return @[ Region(@"cover", screen, SRRegionSurface, YES, none), Region(@"coverCamera", camera, SRRegionExclusion, YES, none),
+            Region(@"statusBarOcclusion", StatusBar(scene, type, orientation, statusBarHidden, YES), SRRegionExclusion, YES, none) ];
+}
+static NSArray *InnerRegions(CGRect screen, NSUInteger type, long orientation, BOOL statusBarHidden, BOOL foldDivides) {
+  UIEdgeInsets none = {0};
+  CGRect rear, cover;
+  CGRectDivide(screen, &rear, &cover, screen.size.height / 2, CGRectMinYEdge);
+  double width = [[[NSClassFromString(@"SBSceneRegionsSettings") alloc] initWithDefaultValues] foldRegionWidth];
+  CGRect fold = CGRectMake(0, CGRectGetMidY(screen) - width / 2, screen.size.width, width);
+  CGRect camera = CGRectMake(21, 215 + 2 / 3., 37, 58);   // SpringBoard has it from a display that is there; it matters only while used
+  NSArray *regions = @[ Region(@"innerCover", cover, SRRegionSurface, foldDivides, none), Region(@"innerRear", rear, SRRegionSurface, foldDivides, none),
+                        Region(@"inner", screen, SRRegionSurface, YES, none),
+                        Region(@"fold", fold, SRRegionBoundary, foldDivides, (UIEdgeInsets){ .top = width / 2, .bottom = width / 2 }),
+                        Region(@"innerCamera", camera, SRRegionExclusion, NO, none) ];
+  if (statusBarHidden) {
+    return regions;
+  }
+  SRWindowScene *scene = [SRWindowScene new];
+  scene._referenceBounds = screen;
+  CGRect bar = StatusBar(scene, type, orientation, NO, orientation > 2);
+  return [regions arrayByAddingObject:Region(@"statusBarOcclusion", bar, SRRegionExclusion, YES, none)];
 }
 
 // Without the page of "implemented in both" warnings SpringBoard's frameworks make objc print.
@@ -134,6 +169,66 @@ static void ExitWithApp(void) {
   }
 }
 
+static void AskAboutScreen(NSUInteger type, CGRect screen, id edges) {
+  BOOL (*isPhone)(NSUInteger) = dlsym(RTLD_DEFAULT, "SBHScreenTypeIsPhone");
+  BOOL phone = isPhone ? isPhone(type) : YES, inner = Screen.length > 0;
+  SRWindowControls none = {0};
+  Class bars = NSClassFromString(@"SBSceneBarPositionResolverUtility");
+  id safeArea = [NSClassFromString(@"SBSafeAreaResolverUtility") new];
+  BOOL vertical = [bars respondsToSelector:@selector(systemProvidesVerticalBarsForApplication:screenType:)]
+      && [bars systemProvidesVerticalBarsForApplication:nil screenType:type];
+  Ask(SR_SHELL_SAFE_AREA, ^{
+    if (vertical || ![safeArea respondsToSelector:@selector(safeAreaEdgeInsetResolverForApplicationFrame:screenBounds:
+            activationSettings:isNonFullScreenWindowInFullScreenAppsMode:displayEdgeInfo:screenType:supportsSolariumSafeAreas:
+            isFlexibleWindowingEnabled:windowControlsLayout:)]) {
+      return [safeArea safeAreaEdgeInsetResolverForApplicationFrame:screen screenBounds:screen activationSettings:nil
+          isNonFullScreenWindowInFullScreenAppsMode:NO displayEdgeInfo:edges screenType:type isClassic:NO supportsSolariumSafeAreas:NO
+          isFlexibleWindowingEnabled:NO windowControlsLayout:none isInSplitPIP:NO suppressesStatusBarSafeArea:NO supportsVerticalBar:vertical];
+    }
+    return [safeArea safeAreaEdgeInsetResolverForApplicationFrame:screen screenBounds:screen
+        activationSettings:nil isNonFullScreenWindowInFullScreenAppsMode:NO displayEdgeInfo:edges screenType:type
+        supportsSolariumSafeAreas:NO isFlexibleWindowingEnabled:NO windowControlsLayout:none];
+  });
+  if (vertical) {
+    Ask(SR_SHELL_VERTICAL_BARS, ^{
+      return @YES;
+    });
+    Ask(SR_SHELL_SAFE_CORNERS, ^{
+      return [safeArea safeAreaCornerInsetResolverWithBucketedAvoidanceDetentsForScreenType:type windowScene:nil
+          suppressesStatusBarSafeArea:NO suppressVerticalAxisWhereDisfavored:NO supportsVerticalBar:YES];
+    });
+    Ask(SR_SHELL_BAR_POSITIONS, ^{
+      return [bars barPositionResolverForScreenType:type preferredLandscapeBarPosition:0 isPhone:phone isVerticallyCompact:NO isContinuityDisplay:NO];
+    });
+    Ask(SR_SHELL_CORNERS, ^{
+      SRCorners (*corners)(NSUInteger) = dlsym(RTLD_DEFAULT, "SBHDisplayCornerMetricsForScreenType");
+      return corners ? [[NSClassFromString(@"BSCornerRadiusConfiguration") alloc] sbh_initWithCornerMetrics:corners(type)] : nil;
+    });
+    Ask(SR_SHELL_WIDTH_CLASS, ^{
+      id resolver = [NSClassFromString(@"_UIUserInterfaceSizeClassResolver") alloc];
+      return inner ? [resolver initWithCompactUserInterfaceSizeClassThreshold:667] : [resolver initWithFixedUserInterfaceSizeClass:1 /* compact */];
+    });
+    for (long orientation = 1; orientation <= 4; orientation++) {
+      for (int hidden = 0; hidden <= 1; hidden++) {
+        for (int divides = 0; divides <= 1; divides++) {
+          Ask([NSString stringWithFormat:SR_SHELL_REGIONS, orientation, hidden, divides], ^{
+            return inner ? InnerRegions(screen, type, orientation, hidden, divides) : CoverRegions(screen, type, orientation, hidden);
+          });
+        }
+      }
+    }
+  }
+  Ask(SR_SHELL_BAR_SIZES, ^{
+    if ([bars respondsToSelector:@selector(barSizeClassResolverForScreenType:isPhone:systemProvidesVerticalBars:)]) {
+      return [bars barSizeClassResolverForScreenType:type isPhone:phone systemProvidesVerticalBars:vertical];
+    }
+    return [bars barSizeClassResolverForScreenType:type isPhone:phone];
+  });
+  Ask(SR_SHELL_BAR_ALIGNMENTS, ^{
+    return [bars barAlignmentsResolverForWindowControlsLayout:none supportsSolariumSafeAreas:NO screenType:type];
+  });
+}
+
 int main(int argc, char **argv) {
   ExitWithApp();
   if (!SpeedUpPathSearch(mach_task_self(), (vm_address_t)SimDyld(__builtin_return_address(0)))) {
@@ -145,13 +240,10 @@ int main(int argc, char **argv) {
   }
   @autoreleasepool {
     NSUInteger (*screenType)(void) = dlsym(RTLD_DEFAULT, "SBHScreenTypeForCurrentDevice");
-    BOOL (*isPhone)(NSUInteger) = dlsym(RTLD_DEFAULT, "SBHScreenTypeIsPhone");
     NSUInteger type = screenType ? screenType() : 0;
-    BOOL phone = isPhone ? isPhone(type) : YES;
     double scale = atof(getenv("SIMULATOR_MAINSCREEN_SCALE") ?: "3");
     CGRect screen = CGRectMake(0, 0, atof(getenv("SIMULATOR_MAINSCREEN_WIDTH") ?: "0") / scale,
                                atof(getenv("SIMULATOR_MAINSCREEN_HEIGHT") ?: "0") / scale);
-    SRWindowControls none = {0};
     Coder = [NSClassFromString(@"BSXPCCoder") coder];
     id edges = Ask(SR_SHELL_EDGES, ^{
       return [NSClassFromString(@"UISApplicationSupportDisplayEdgeInfo") sb_thisDeviceDisplayEdgeInfo];
@@ -162,57 +254,13 @@ int main(int argc, char **argv) {
     Ask(SR_SHELL_DEVICE, ^{
       return [NSClassFromString(@"UISDeviceContext") sb_defaultContext];
     });
-    Class bars = NSClassFromString(@"SBSceneBarPositionResolverUtility");
-    id safeArea = [NSClassFromString(@"SBSafeAreaResolverUtility") new];
-    BOOL vertical = [bars respondsToSelector:@selector(systemProvidesVerticalBarsForApplication:screenType:)]
-        && [bars systemProvidesVerticalBarsForApplication:nil screenType:type];
-    Ask(SR_SHELL_SAFE_AREA, ^{
-      if (vertical || ![safeArea respondsToSelector:@selector(safeAreaEdgeInsetResolverForApplicationFrame:screenBounds:
-              activationSettings:isNonFullScreenWindowInFullScreenAppsMode:displayEdgeInfo:screenType:supportsSolariumSafeAreas:
-              isFlexibleWindowingEnabled:windowControlsLayout:)]) {
-        return [safeArea safeAreaEdgeInsetResolverForApplicationFrame:screen screenBounds:screen activationSettings:nil
-            isNonFullScreenWindowInFullScreenAppsMode:NO displayEdgeInfo:edges screenType:type isClassic:NO supportsSolariumSafeAreas:NO
-            isFlexibleWindowingEnabled:NO windowControlsLayout:none isInSplitPIP:NO suppressesStatusBarSafeArea:NO supportsVerticalBar:vertical];
-      }
-      return [safeArea safeAreaEdgeInsetResolverForApplicationFrame:screen screenBounds:screen
-          activationSettings:nil isNonFullScreenWindowInFullScreenAppsMode:NO displayEdgeInfo:edges screenType:type
-          supportsSolariumSafeAreas:NO isFlexibleWindowingEnabled:NO windowControlsLayout:none];
-    });
-    if (vertical) {
-      Ask(SR_SHELL_VERTICAL_BARS, ^{
-        return @YES;
-      });
-      Ask(SR_SHELL_SAFE_CORNERS, ^{
-        return [safeArea safeAreaCornerInsetResolverWithBucketedAvoidanceDetentsForScreenType:type windowScene:nil
-            suppressesStatusBarSafeArea:NO suppressVerticalAxisWhereDisfavored:NO supportsVerticalBar:YES];
-      });
-      Ask(SR_SHELL_BAR_POSITIONS, ^{
-        return [bars barPositionResolverForScreenType:type preferredLandscapeBarPosition:0 isPhone:phone isVerticallyCompact:NO isContinuityDisplay:NO];
-      });
-      Ask(SR_SHELL_CORNERS, ^{
-        SRCorners (*corners)(NSUInteger) = dlsym(RTLD_DEFAULT, "SBHDisplayCornerMetricsForScreenType");
-        return corners ? [[NSClassFromString(@"BSCornerRadiusConfiguration") alloc] sbh_initWithCornerMetrics:corners(type)] : nil;
-      });
-      Ask(SR_SHELL_WIDTH_CLASS, ^{
-        return [[NSClassFromString(@"_UIUserInterfaceSizeClassResolver") alloc] initWithFixedUserInterfaceSizeClass:1 /* compact */];
-      });
-      for (long orientation = 1; orientation <= 4; orientation++) {
-        for (int hidden = 0; hidden <= 1; hidden++) {
-          Ask([NSString stringWithFormat:SR_SHELL_REGIONS, orientation, hidden], ^{
-            return Regions(screen, type, orientation, hidden);
-          });
-        }
-      }
+    AskAboutScreen(type, screen, edges);
+    double innerWidth = atof(getenv("SKYROOM_INNER_WIDTH") ?: "0") / scale, innerHeight = atof(getenv("SKYROOM_INNER_HEIGHT") ?: "0") / scale;
+    NSUInteger (*typeNamed)(NSString *) = dlsym(RTLD_DEFAULT, "SBHScreenTypeForShortString");
+    if (innerWidth && typeNamed) {
+      Screen = SR_SHELL_INNER;
+      AskAboutScreen(typeNamed(@"D77"), CGRectMake(0, 0, innerWidth, innerHeight), edges);
     }
-    Ask(SR_SHELL_BAR_SIZES, ^{
-      if ([bars respondsToSelector:@selector(barSizeClassResolverForScreenType:isPhone:systemProvidesVerticalBars:)]) {
-        return [bars barSizeClassResolverForScreenType:type isPhone:phone systemProvidesVerticalBars:vertical];
-      }
-      return [bars barSizeClassResolverForScreenType:type isPhone:phone];
-    });
-    Ask(SR_SHELL_BAR_ALIGNMENTS, ^{
-      return [bars barAlignmentsResolverForWindowControlsLayout:none supportsSolariumSafeAreas:NO screenType:type];
-    });
     // The app shows the display. If it has quit, SpringBoard answered for a screen that isn't there, and the file would keep that.
     CGSize display = [(id)[NSClassFromString(@"CADisplay") mainDisplay] bounds].size;
     if (display.width != screen.size.width * scale || display.height != screen.size.height * scale) {

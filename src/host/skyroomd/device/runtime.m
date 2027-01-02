@@ -62,8 +62,8 @@ static double Number(id v, double fallback) {
   d->_productClass = [profile[@"productClass"] isKindOfClass:NSString.class] ? profile[@"productClass"] : nil;
   d->_minRuntimeVersion = [profile[@"minRuntimeVersion"] isKindOfClass:NSString.class] ? profile[@"minRuntimeVersion"] : @"0";
   // A mini draws a larger picture than its display has pixels, and is laid out for that.
-  NSDictionary *display = [caps[@"displays"] isKindOfClass:NSArray.class] ? [caps[@"displays"] firstObject] : nil;
-  display = [display isKindOfClass:NSDictionary.class] ? display : nil;
+  NSArray *displays = [caps[@"displays"] isKindOfClass:NSArray.class] ? caps[@"displays"] : nil;
+  NSDictionary *display = [displays.firstObject isKindOfClass:NSDictionary.class] ? displays.firstObject : nil;
   d->_nativeWidth = (NSUInteger)Number(screen[@"main-screen-width"], 0);
   d->_nativeHeight = (NSUInteger)Number(screen[@"main-screen-height"], 0);
   d->_screenWidth = (NSUInteger)Number(display[@"canvasWidth"], d->_nativeWidth);
@@ -71,6 +71,12 @@ static double Number(id v, double fallback) {
   d->_screenScale = Number(screen[@"main-screen-scale"], 0);
   d->_screenPitch = Number(screen[@"main-screen-pitch"], 0);
   d->_cornerRadius = Number(caps[@"DeviceCornerRadius"], 0);
+  for (NSDictionary *other in displays) {
+    if (other != display && [other isKindOfClass:NSDictionary.class] && [other[@"displayType"] isEqual:@"integrated"]) {
+      d->_innerWidth = (NSUInteger)Number(other[@"width"], 0);
+      d->_innerHeight = (NSUInteger)Number(other[@"height"], 0);
+    }
+  }
   if (!d->_screenWidth || !d->_screenHeight || d->_screenScale <= 0) {
     return nil;
   }
@@ -99,6 +105,10 @@ static double Number(id v, double fallback) {
   v[@"SKYROOM_NATIVE_HEIGHT"] = [NSString stringWithFormat:@"%lu", (unsigned long)_nativeHeight];
   v[@"SIMULATOR_MAINSCREEN_SCALE"] = [NSString stringWithFormat:@"%f", _screenScale];
   v[@"SIMULATOR_MAINSCREEN_PITCH"] = [NSString stringWithFormat:@"%f", _screenPitch > 0 ? _screenPitch : 460];
+  if (_innerWidth && _innerHeight) {
+    v[@"SKYROOM_INNER_WIDTH"] = [NSString stringWithFormat:@"%lu", (unsigned long)_innerWidth];
+    v[@"SKYROOM_INNER_HEIGHT"] = [NSString stringWithFormat:@"%lu", (unsigned long)_innerHeight];
+  }
   return v;
 }
 

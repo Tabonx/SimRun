@@ -21,6 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
 // The main screen in pixels (portrait): what apps draw, and what the display has.
 @property (readonly) NSUInteger screenWidth, screenHeight, nativeWidth, nativeHeight;
 @property (readonly) double screenScale, screenPitch, cornerRadius;
+@property (readonly) NSUInteger innerWidth, innerHeight;   // the screen inside a phone that folds, whose main one is the cover; else 0
 + (nullable instancetype)deviceTypeAtPath:(NSString *)bundlePath; // nil if it isn't a device type SkyRoom can use
 // SIMULATOR_CAPABILITIES, SIMULATOR_MODEL_IDENTIFIER, SIMULATOR_PRODUCT_CLASS, SIMULATOR_MAINSCREEN_* and the device
 // type's own environment (profile.plist).

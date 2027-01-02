@@ -34,7 +34,7 @@ const Command SetCommand = {
   .name = @"set",
   .does = @"change appearance, text size, orientation, time zone, status bar and more",
   .synopsis = @"[options] <pid | app> [<key>=<value>...]",
-  .help = @"Switch what the Simulator's menus and simctl ui do while the app runs, e.g. appearance=dark text-size=accessibility3 orientation=landscape-left time=9:41 animations=0.1 (ten times slower, or instant); =default undoes one, a wrong key prints them all. A macOS app has appearance. Without pairs: what is set.",
+  .help = @"Switch what the Simulator's menus and simctl ui do while the app runs, e.g. appearance=dark text-size=accessibility3 orientation=landscape-left posture=open (an iPhone Duo) time=9:41 animations=0.1 (ten times slower, or instant); =default undoes one, a wrong key prints them all. A macOS app has appearance. Without pairs: what is set.",
   .options = OPTIONS(PROFILE_OPTION),
   .least = 1,
   .most = kAny,

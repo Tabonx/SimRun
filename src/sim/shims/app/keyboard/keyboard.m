@@ -11,6 +11,7 @@
 #define MANAGE_FLAGS_ALL 0xff
 
 @interface UIWindow (SRKeyboard)
++ (NSArray<UIWindow *> *)allWindowsIncludingInternalWindows:(BOOL)internal onlyVisibleWindows:(BOOL)visible;
 - (uint32_t)_contextId;
 - (BOOL)_isRemoteKeyboardWindow;
 @end
@@ -96,7 +97,7 @@ static void CorrectInsets(void) {
   }
   SEL padding = sel_registerName("deviceSpecificPaddingForInterfaceOrientation:inputMode:");
   SRForward(object_getClass(impl), padding, original, UIEdgeInsets (*)(Class, SEL, UIInterfaceOrientation, id), ^UIEdgeInsets(Class self, UIInterfaceOrientation orientation, id mode) {
-    id traits = [screenTraits traitsWithScreen:UIScreen.mainScreen orientation:orientation ignoreRemoteKeyboard:YES];
+    id traits = [screenTraits traitsWithScreen:SRScenesScreen() orientation:orientation ignoreRemoteKeyboard:YES];
     NSInteger layoutClass = [traits defaultLayoutClassForScreenTraits];
     return layoutClass ? [self deviceSpecificPaddingForInterfaceOrientation:orientation layoutClass:layoutClass inputMode:mode]
                        : original(self, padding, orientation, mode);
@@ -140,11 +141,23 @@ void SRKeyboardStart(void) {
   // The window would turn its layer from the portrait display to the interface's orientation. The display is turned already.
   class_addMethod(NSClassFromString(@"UIRemoteKeyboardWindow"), NSSelectorFromString(@"_windowOwnsInterfaceOrientationTransform"),
       (IMP)sr_no, "B@:");
-  [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-    UIWindow *window = note.object;
+  void (^show)(UIWindow *) = ^(UIWindow *window) {
     if ([window respondsToSelector:@selector(_isRemoteKeyboardWindow)] && [window _isRemoteKeyboardWindow]) {
       gWindow = window;
       SRRenderSetKeyboard([window _contextId]);
     }
+  };
+  [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+    show(note.object);
   }];
+  // A phone that folds has one for each screen, and the cover's stays visible.
+  if (SRScenesInnerSize().width) {
+    [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillShowNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+      for (UIWindow *window in [UIWindow allWindowsIncludingInternalWindows:YES onlyVisibleWindows:YES]) {
+        if (window.screen == SRScenesScreen()) {
+          show(window);
+        }
+      }
+    }];
+  }
 }

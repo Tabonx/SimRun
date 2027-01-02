@@ -76,6 +76,23 @@ copies it.
 - `set` reports "this app stays in portrait" by the interface, not by Info.plist, and gives the app a second to turn.
 - `requestGeometryUpdate` turns it too, until the device is turned again.
 
+## Posture
+
+An iPhone Duo has two displays from the start, the cover and the inner one, and `posture` moves the scene from one to the other.
+`UIScreen.mainScreen` stays the cover, so code that needs the screen in use asks `SRScenesScreen()`.
+
+- The app gets three scene updates, in SpringBoard's order: where the bars go on the other screen, then the move there, then that
+  the fold divides the screen. SpringBoard sends the last one about 200 ms later, here it follows at once. An app can tell them
+  apart: a popover adapts in the first one and is laid out in the second.
+- The angle jumps. In the Simulator it runs through the degrees between. There the hinge of a closing phone is `closed` before the
+  move too, but reaches 0° after it.
+- On closing, the Simulator mostly changes the horizontal size class just before the move, at times with it, as here. Sent before,
+  popovers didn't adapt and `willTransition(to:with:)` was left out, which it isn't there.
+- An app that opens gets one more `willTransition(to:with:)` in the Simulator, whose size classes are the same.
+- `partially-open` is 130°, what Device Hub's Partially Open sets. In the Simulator an app reads 133.8° then.
+- SpringBoard doesn't run on the inner display, where its `FBSDisplayConfiguration` asserts. So its screens need a closed phone.
+- After the phone is closed with the keyboard up, the keyboard is 3 points lower until it is shown again.
+
 ## The device's metrics
 
 Safe areas, corner radius and where bars go are in SpringBoard's code. Guesses put the floating tab bar 13 pt too high. `simshell`
@@ -105,3 +122,4 @@ endless animation can't be compared. In the Simulator an iPhone Duo is turned an
 - An iPhone app on an iPad fills the screen. The Simulator shows it in a frame.
 - An iPad app is always full screen, without window controls.
 - The device's motion doesn't turn it ([motion.md](motion.md)).
+- An iPhone Duo folds without the animation, and has no StandBy and no two apps side by side.

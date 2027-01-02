@@ -81,6 +81,15 @@ static BOOL gVerbose;
 - (BOOL)statusBarHidden;
 - (id)initWithTargetOrientation:(UIInterfaceOrientation)target currentOrientation:(UIInterfaceOrientation)current;
 - (UIInterfaceOrientation)interfaceOrientationForSupportedOrientations:(UIInterfaceOrientationMask)mask preferredOrientation:(UIInterfaceOrientation)preferred;
+// FBSDisplayConfigurationBuilder, FBSDisplayMode
+- (id)initWithConfiguration:(id)configuration;
+- (void)setUniqueIdentifier:(NSString *)identifier;
+- (void)setUIKitMainLike;
+- (id)currentMode;
+- (id)_copyWithOverrideSize:(CGSize)size;
+- (void)setCurrentMode:(id)mode preferredMode:(id)preferred otherModes:(NSArray *)others;
+- (void)setPixelSize:(CGSize)size nativeBounds:(CGRect)nativeBounds bounds:(CGRect)bounds;
+- (id)buildConfigurationWithError:(NSError **)error;
 @end
 // UIMutableApplicationSceneSettings / FBSMutableSceneSettings setters
 @protocol SRMutableSceneSettings
@@ -96,12 +105,14 @@ static BOOL gVerbose;
 - (void)setAccessibilityContrast:(long long)c;
 - (void)setCanShowAlerts:(BOOL)b;
 - (void)setPersistenceIdentifier:(NSString *)p;
+- (void)setDisplayConfiguration:(id)c;
 @end
 
 static BOOL SRSetIvarIfPresent(id obj, const char *name, id value);
 static void SRWorkspaceAsync(dispatch_block_t block);
 
-#define SR_ORIENTATION_MODE_DYNAMIC 1   // the app says which orientations its view controllers support
+#define SR_ORIENTATION_MODE_DYNAMIC 1     // the app says which orientations its view controllers support
+#define SR_ORIENTATION_MODE_ALWAYS_ALL 2   // it turns with the device, whatever they support
 
 // ---------------------------------------------------------------- config
 static CGFloat gW = 402, gH = 874, gScale = 3;
@@ -111,10 +122,25 @@ CGSize SRScenesSize(void) {
 CGFloat SRScenesScale(void) {
   return gScale;
 }
+CGSize SRScenesInnerSize(void) {
+  const char *w = getenv("SKYROOM_INNER_WIDTH"), *h = getenv("SKYROOM_INNER_HEIGHT");
+  return w && h ? CGSizeMake(atof(w) / gScale, atof(h) / gScale) : CGSizeZero;
+}
+UIScreen *SRScenesScreen(void) {
+  for (UIScene *scene in SRScenesInnerSize().width ? UIApplication.sharedApplication.connectedScenes : nil) {
+    if ([scene isKindOfClass:UIWindowScene.class]) {
+      return ((UIWindowScene *)scene).screen;
+    }
+  }
+  return UIScreen.mainScreen;
+}
 static NSString *gSceneID;
 static id gWorkspace, gScenesClient, gHost, gConn, gIdentity;
 static id gCurrentSettings; // last settings we sent (immutable FBSSceneSettings subclass)
 static UIInterfaceOrientation gOrientation = UIInterfaceOrientationPortrait;   // the scene's; workspace queue
+static SRPosture gPosture = SRPostureClosed;                                    // the same
+static BOOL gInside, gArrived = YES;                                            // on the screen inside a phone that folds; no longer moving
+static id gCover, gInner;                                                       // FBSDisplayConfiguration
 
 // ---------------------------------------------------------------- fake host (<FBSWorkspaceServiceClientInterface>)
 static void SRCallBlockWithNils(id blk) {
@@ -157,7 +183,7 @@ static NSArray<NSString *> *SRTurns(void) {
 }
 
 static UIInterfaceOrientation SRDeviceOrientation(void) {
-  if (gRequested) {
+  if (gRequested && !gInside) {
     return gRequested;
   }
   return (UIInterfaceOrientation)[SRTurns() indexOfObject:SRSetting(@"orientation") ?: SRTurns()[1]];
@@ -187,6 +213,15 @@ static UIInterfaceOrientation SRResolve(UIInterfaceOrientationMask mask, UIInter
 // The device's orientation if the app supports it, else what SpringBoard's own resolver picks. Until the app's view
 // controllers have said what they support, its Info.plist counts.
 static UIInterfaceOrientation SRResolveOrientation(void) {
+  if (gInside) {   // the screen inside is a quarter turn from the cover, and every app turns on it
+    static const UIInterfaceOrientation inside[] = {
+      [UIInterfaceOrientationPortrait] = UIInterfaceOrientationLandscapeLeft,
+      [UIInterfaceOrientationPortraitUpsideDown] = UIInterfaceOrientationLandscapeRight,
+      [UIInterfaceOrientationLandscapeRight] = UIInterfaceOrientationPortrait,
+      [UIInterfaceOrientationLandscapeLeft] = UIInterfaceOrientationPortraitUpsideDown,
+    };
+    return inside[SRDeviceOrientation()];
+  }
   id client = SRClientSettings();
   BOOL known = [client respondsToSelector:@selector(supportedInterfaceOrientations)] && [client supportedInterfaceOrientations];
   UIInterfaceOrientationMask mask = known ? [client supportedInterfaceOrientations] : SRInfoPlistOrientations();
@@ -232,11 +267,12 @@ static void SRReportStays(NSString *stays) {
 
 static void SRReportClientSettings(id clientSettings) {
   UIInterfaceOrientation orientation = gOrientation;
+  BOOL inside = gInside;
   BOOL known = [clientSettings respondsToSelector:@selector(supportedInterfaceOrientations)] && [clientSettings supportedInterfaceOrientations];
-  NSString *stays = known && !gRequested && orientation != SRDeviceOrientation() ? SRTurns()[(NSUInteger)orientation] : @"";
+  NSString *stays = known && !inside && !gRequested && orientation != SRDeviceOrientation() ? SRTurns()[(NSUInteger)orientation] : @"";
   dispatch_async(dispatch_get_main_queue(), ^{
     SRReportStays(stays);
-    SRRenderSetOrientation(orientation);
+    SRRenderSetScreen(inside, orientation);
     if (clientSettings && gClientSettingsHandler) {
       gClientSettingsHandler(clientSettings, orientation);
     }
@@ -371,9 +407,37 @@ static void SRReportLayers(void) {
 @end
 
 // ---------------------------------------------------------------- scene settings
+static SRPosture SRPostureSet(void) {
+  NSUInteger i = [@[ @"partially-open", @"open" ] indexOfObject:SRSetting(@"posture") ?: @""];
+  return i == NSNotFound ? SRPostureClosed : SRPosturePartiallyOpen + (SRPosture)i;
+}
+
+// FrontBoard makes no configuration of a CADisplay that isn't the main one.
+static id SRInnerDisplay(void) {
+  CGSize size = SRScenesInnerSize(), pixels = CGSizeMake(size.width * gScale, size.height * gScale);
+  id builder = [[NSClassFromString(@"FBSDisplayConfigurationBuilder") alloc] initWithConfiguration:gCover];
+  id mode = [[gCover currentMode] _copyWithOverrideSize:size];
+  [builder setUniqueIdentifier:@"primary-1"];
+  [builder setUIKitMainLike];
+  [builder setCurrentMode:mode preferredMode:mode otherModes:nil];
+  [builder setPixelSize:pixels nativeBounds:(CGRect){ .size = pixels } bounds:(CGRect){ .size = size }];
+  NSError *error;
+  id display = [builder buildConfigurationWithError:&error];
+  if (!display) {
+    LOG("no screen inside the phone: %s", error.description.UTF8String);
+  }
+  return display;
+}
+
 static void SRApplySettings(id<SRMutableSceneSettings> s) {
+  gPosture = SRPostureSet();
+  CGSize size = gInside ? SRScenesInnerSize() : CGSizeMake(gW, gH);
+  if (gInside || gInner) {
+    gInner = gInner ?: SRInnerDisplay();
+    [s setDisplayConfiguration:gInside ? gInner : gCover];
+  }
   UIInterfaceOrientation orient = gOrientation = SRResolveOrientation();
-  [s setFrame:CGRectMake(0, 0, gW, gH)];
+  [s setFrame:(CGRect){ .size = size }];
   [s setLevel:1];
   [s setInterfaceOrientation:orient];
   if ([(id)s respondsToSelector:@selector(setDeactivationReasons:)]) {
@@ -381,26 +445,49 @@ static void SRApplySettings(id<SRMutableSceneSettings> s) {
     [s setDeviceOrientation:SRDeviceOrientation()];
     Class resolver = NSClassFromString(@"BSCanonicalOrientationMapResolver");
     if (resolver && [(id)s respondsToSelector:@selector(setInterfaceOrientationMapResolver:)]) {
-      [s setInterfaceOrientationMode:SR_ORIENTATION_MODE_DYNAMIC];
-      [s setInterfaceOrientationMapResolver:[[resolver alloc] initWithTargetOrientation:SRDeviceOrientation() currentOrientation:orient]];
+      [s setInterfaceOrientationMode:gInside ? SR_ORIENTATION_MODE_ALWAYS_ALL : SR_ORIENTATION_MODE_DYNAMIC];
+      [s setInterfaceOrientationMapResolver:[[resolver alloc] initWithTargetOrientation:gInside ? orient : SRDeviceOrientation() currentOrientation:orient]];
     }
     [s setUserInterfaceStyle:[SRSetting(@"appearance") isEqualToString:@"dark"] ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight];
     [s setAccessibilityContrast:[SRSetting(@"increase-contrast") isEqualToString:@"on"] ? UIAccessibilityContrastHigh : UIAccessibilityContrastNormal];
     [s setCanShowAlerts:YES];
     [s setPersistenceIdentifier:gSceneID];
-    SRShellApplySettings(s, CGSizeMake(gW, gH), orient, gStatusBarHidden);
+    SRShellApplySettings(s, size, orient, gStatusBarHidden, gPosture, gInside, gArrived);
   }
 }
 
 static void SRScenesFill(id transitionContext, NSSet *actions);
-static void SRUpdate(void);
+static void SRUpdate(dispatch_block_t done);
+// SpringBoard tells an app where the bars are on its other screen, then moves it there, and only then tells it that the fold
+// divides the screen.
+static void SRFollowPosture(dispatch_block_t done) {
+  SRWorkspaceAsync(^{
+    BOOL moves = gInside != (gPosture != SRPostureClosed);
+    if (moves || !gArrived) {
+      gInside ^= moves;
+      gArrived = !moves;
+      SRUpdate(done);
+    } else if (done) {
+      done();
+    }
+  });
+}
+static _Atomic int gChanging;
+BOOL SRScenesChanging(void) {
+  return gChanging > 0;
+}
 void SRScenesSettingsChanged(BOOL turned) {
   if (gCurrentSettings) {
+    gChanging++;
     SRWorkspaceAsync(^{
       if (turned) {
         gRequested = UIInterfaceOrientationUnknown;
       }
-      SRUpdate();
+      SRUpdate(^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+          gChanging--;
+        });
+      });
     });
   }
 }
@@ -412,10 +499,12 @@ static void SRCreateScene(void) {
   id params = [ParamsC parametersForSpecification:spec];
   // UIScreen.mainScreen is backed by the render server's FBSDisplayConfiguration; the scene must use the same display
   // identity.
-  id dc = [[UIScreen mainScreen] displayConfiguration];
+  id dc = gCover = [[UIScreen mainScreen] displayConfiguration];
   if (dc) {
     [params setDisplay:dc];
   }
+  gInside = SRPostureSet() != SRPostureClosed;
+  gArrived = !gInside;
   [params updateSettingsWithBlock:^(id s) {
     SRApplySettings(s);
     [s setForeground:YES];
@@ -429,6 +518,7 @@ static void SRCreateScene(void) {
     if (err) {
       LOG("createScene err=%s", [[err description] UTF8String]);
     }
+    SRFollowPosture(nil);
   }];
 }
 
@@ -464,10 +554,12 @@ static void SRSendSettings(void (^change)(id settings), NSSet *actions, dispatch
   }];
 }
 
-static void SRUpdate(void) {   // on the workspace queue
+static void SRUpdate(dispatch_block_t done) {   // on the workspace queue
   SRSendSettings(^(id s) {
     SRApplySettings(s);
-  }, nil, nil);
+  }, nil, ^{
+    SRFollowPosture(done);
+  });
   VLOG("updateScene %gx%g orient=%ld", gW, gH, (long)gOrientation);
   SRReportClientSettings(SRClientSettings());
 }
@@ -478,7 +570,7 @@ void SRScenesUpdate(CGFloat w, CGFloat h) {
   SRWorkspaceAsync(^{
     gW = w;
     gH = h;
-    SRUpdate();
+    SRUpdate(nil);
   });
 }
 
