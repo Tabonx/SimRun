@@ -317,6 +317,9 @@ static pid_t DrawnBy(CGPoint point, uint32_t *context, CGPoint *own) {
 BOOL SRSpringBoardIsAt(CGPoint point) {
   uint32_t context;
   CGPoint own;
+  if (SRScenesScreen() != UIScreen.mainScreen) {   // it is on the cover of a phone that folds
+    return NO;
+  }
   if (!gPID || gShown != SRShownApp) {
     return gPID != 0;
   }

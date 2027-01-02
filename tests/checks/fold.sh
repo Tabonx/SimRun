@@ -1,5 +1,5 @@
 # check: min=27.3
-# check: covers=src/sim/simshell/,src/sim/shims/app/scenes/,src/sim/shims/app/render/,src/sim/shims/app/keyboard/,src/sim/shims/app/statusbar/,tests/apps/fold/
+# check: covers=src/sim/simshell/,src/sim/shims/app/scenes/,src/sim/shims/app/render/,src/sim/shims/app/keyboard/,src/sim/shims/app/statusbar/,src/sim/shims/xctest/,tests/apps/fold/
 # What an iPhone Duo tells an app, as the Simulator tells it, and the app when it is folded.
 app=(Fold -p $PROFILE)
 facts() { skyroom eval $app 'await app.getByTestId("facts").innerText()'; }
@@ -152,4 +152,10 @@ refuses "has to be closed" skyroom $duo --set posture=open --set springboard=on 
 skyroom $duo --set springboard=on $APPS/Fold.app || exit 1
 refuses "has to be closed" skyroom set $app posture=open
 skyroom background $app
-skyroom eval $app 'await expect(springboard.getByRole("element", { name: "Fold" })).toBeVisible({ timeout: 20000 })'
+skyroom eval $app 'await expect(springboard.getByRole("element", { name: "Fold" })).toBeVisible({ timeout: 20000 })' || exit 1
+skyroom quit $app
+only=()
+for t in SUIUITests/{testHinge,testHingeStaysBehindTheHomeScreen,testSpringBoardIsThereOnlyOnTheCover} SpringBoardTests/{testHingeStaysWhileAnAlertIsUp,testHingeMovesAnAppThatWasBehindAnother}; do
+  only+=(--only $t)
+done
+skyroom test -p $PROFILE -d "iPhone Duo" $only $ROOT/build/xctest/SUI.xctestrun

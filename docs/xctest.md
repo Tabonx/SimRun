@@ -51,7 +51,7 @@ serves the runner over it.
 | snapshots, attributes, actions | the app's accessibility server, over Mach, as in testmanagerd |
 | queries, waiting for idle | XCTAutomationSupport in the app |
 | taps, drags, typing | `hid` and `textinput`, at the times the event record says |
-| Home, URLs, locations, rotation, appearance | `system` and `settings` |
+| Home, URLs, locations, rotation, appearance, hinge | `system` and `settings` |
 | SpringBoard's elements | XCTAutomationSupport in the app's SpringBoard, by way of the app |
 
 - **Accessibility across processes.** A web view's content comes from its own process. Each checks in its accessibility port as a
@@ -63,6 +63,9 @@ serves the runner over it.
 - **Coordinates** are those of the upright screen. SpringBoard converts them for a rotated scene, so `target.m` does.
 - **Screenshots** are parts of the portrait display with an orientation. In landscape `app.screenshot()` cuts the app off, because
   XCTest asks for a landscape rectangle.
+- **The hinge of an iPhone Duo** takes the nearest `posture` ([fidelity.md](fidelity.md#posture)). XCTest knows one screen, whose
+  size is that of the one in use. While the phone is open `springboard` is off, and a test that asks for SpringBoard fails with
+  the reason. So does folding behind the Home Screen or an alert of iOS: they don't move to the other screen.
 - **SpringBoard** starts when the app or the test first needs it ([springboard.md](springboard.md)). Until then XCTest knows it as
   process 1.
 - **Interruptions.** XCTest looks for an alert only in an app that has announced one. UIKit does that with a broadcast, which
