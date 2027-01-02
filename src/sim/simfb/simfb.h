@@ -17,5 +17,7 @@ bool SkyRoomFBMoves(void);
 uint64_t SkyRoomFBNextFrame(CFRunLoopRef display);
 // Someone watches from now on, until the host's answer to a frame says otherwise.
 void SkyRoomFBWatched(void);
+// CoreAnimation draws the whole display anew.
+void SkyRoomFBRedraw(void);
 // Whether CoreAnimation draws on this run loop.
 bool SkyRoomFBDrawsOn(CFRunLoopRef loop);

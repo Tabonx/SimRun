@@ -47,7 +47,7 @@ static BOOL is_due(CFRunLoopRef loop) {
   return !next || next(loop) <= mach_absolute_time();
 }
 
-void SRRenderDrawHeld(void) {
+BOOL SRRenderDrawHeld(void) {
   os_unfair_lock_lock(&gLock);
   dispatch_block_t draw = gDraw;
   gDraw = nil;
@@ -55,6 +55,7 @@ void SRRenderDrawHeld(void) {
   if (draw) {
     draw();
   }
+  return draw != nil;
 }
 static void draw_when_due(CFRunLoopRef loop) {
   if (is_due(loop)) {
