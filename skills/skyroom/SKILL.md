@@ -18,7 +18,7 @@ skyroom eval MyApp 'await expect(app.getByText("Welcome")).toBeVisible()'       
 skyroom quit MyApp                                                                        # when you are done
 ```
 
-- **`--snapshot` prints the screen after the script.** Don't add `app.snapshot()` to it or call it again.
+- **`--snapshot` prints the screen after the script.** Don't call `app.snapshot()` too.
 - **Actions wait by themselves:** before, for their element, and after, for page transitions and requests. Don't sleep.
   Taps and typing can return during an animation. A result that comes later than the app's first reaction needs
   `expect(…)`, a still picture `app.waitForIdle()`.
@@ -29,9 +29,8 @@ skyroom quit MyApp                                                              
   screen you haven't seen, and don't hide a failure with `.catch()`.
 - **All agents on this Mac share one SkyRoom.** `skyroom list` shows what runs. Leave apps alone that you neither started nor
   were given. `-p my-task`, with a name of your own and in every command, gives the app its own data.
-  `skyroom profiles delete MyApp my-task` deletes it.
 - **`--headless`** keeps the app off the user's screen. Leave it and `--mute` out only when they want to watch.
-- **If `skyroom` isn't on `PATH`,** it is `~/.local/bin/skyroom`. Never use one built in a checkout, it may be old.
+- **If `skyroom` isn't on `PATH`,** it is `~/.local/bin/skyroom`. Never use one built in a checkout.
 
 ## Read the next file when you
 
@@ -42,7 +41,8 @@ skyroom quit MyApp                                                              
 | run the project's unit or UI tests, or save a flow as a test: `skyroom test` | [reference/test.md](reference/test.md) |
 | need a screenshot, `app.audit()` for faint, cut or unnamed elements, an animation, a layer's color, the views, or to compare many states, devices and appearances: `skyroom capture` | [reference/look.md](reference/look.md) |
 | need the same run twice, a fixed date, no network, a stubbed response, the requests an app made, or data saved earlier or in the Simulator | [reference/repeat.md](reference/repeat.md) |
-| need a link, push, permission alert, location, widget, Live Activity, App Intent, share sheet, purchase, iCloud, web page, file picker, photos, contacts, camera, microphone, background, lock, on-screen keyboard, status bar, dark mode, text size, rotation or language | [reference/ios.md](reference/ios.md) |
+| need a link, push, permission alert, location, widget, Live Activity, App Intent, share sheet, purchase, iCloud, web page, file picker, photos, contacts, camera, microphone, background, lock, keyboard, status bar, dark mode, text size, rotation or language | [reference/ios.md](reference/ios.md) |
+| have a React Native, Expo or Flutter app | [reference/frameworks.md](reference/frameworks.md) |
 | look for a function, option or matcher, or call Objective-C | [reference/api.md](reference/api.md) |
 
 They are in `$(skyroom skill path)/reference`.
