@@ -738,9 +738,13 @@ eval "$do"
 def rebuild():
     """skyroom reload when it can't do without a build, and builds for testing."""
     app = App("Duo")
-    books = "Sources/BooksView.swift"
+    books, model = "Sources/BooksView.swift", "Sources/Model.xcdatamodeld/Model.xcdatamodel"
+    (app.project / model).mkdir(parents=True)
+    app.write(f"{model}/contents", """<model type="com.apple.IDECoreDataTools.DataModel" documentVersion="1.0" sourceLanguage="Swift">
+<entity name="Item" representedClassName="Item" codeGenerationType="class"><attribute name="stamp" optional="YES" attributeType="Date"/></entity></model>""")
     skyroom_build(app, "first build", says=FIRST_BUILD, arguments=app.arguments())
     app.start()
+    app.reload("nothing to do after the first build, which generated Swift files", says="Nothing changed")
     app.quit()
     old = templates("Duo")
     app.edit(WORDS, ("good morning", "good night"))
@@ -798,15 +802,18 @@ def rebuild():
     check("compile error in the first build for testing, corrected: there is a test run", list(app.path.parent.parent.glob("*.xctestrun")) != [])
     skyroom_build(app, "the next build for testing", arguments=for_testing)
 
-    phase = f'{{isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; shellPath = /bin/sh; shellScript = "cp {MOTTO} {MOTTO}.new; mv {MOTTO}.new {MOTTO}; [ ! -e during.sh ] || sh during.sh"; files = (); }}'
-    app.edit("Duo.xcodeproj/project.pbxproj", ("buildPhases = (", "buildPhases = (B1, "), ("objects = {\n", f"objects = {{\nB1 = {phase};\n"))
+    phase = f'{{isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; shellPath = /bin/sh; shellScript = "[ -e leave ] || {{ cp {MOTTO} {MOTTO}.new; mv {MOTTO}.new {MOTTO}; }}; [ ! -e during.sh ] || sh during.sh"; files = (); }}'
+    last = '{isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; shellPath = /bin/sh; shellScript = "[ ! -e last.sh ] || sh last.sh"; files = (); }'
+    app.edit("Duo.xcodeproj/project.pbxproj", ("buildPhases = (", "buildPhases = (B1, "), ("); buildRules", ", B2); buildRules"), ("objects = {\n", f"objects = {{\nB1 = {phase};\nB2 = {last};\n"),
+             ("PRODUCT_BUNDLE_IDENTIFIER", "EXCLUDED_SOURCE_FILE_NAMES = Excluded.swift; PRODUCT_BUNDLE_IDENTIFIER"))
+    app.write("Sources/Excluded.swift", "struct BooksView {}\n")
     for _ in range(2):
         skyroom_build(app, "a build that writes a resource as it was", says="^Built in", arguments=app.arguments())
     app.start()
     app.reload("a resource that the build writes as it was", says="Nothing changed")
     app.edit(WORDS, ("good day", "good evening"))
     skyroom_build(app, "the next build that writes it")
-    app.reload("an edit beside it", says=r"Reloaded .* s\)\s*\Z")
+    app.reload("an edit beside it", says="^Reloaded Words.swift")
     app.write(MOTTO, "read the end\n")
     app.reload("an edit of that resource", says="(?s)Motto.txt changed.*Duo runs again")
     app.shows("an edit of that resource", "read the end")
@@ -817,6 +824,67 @@ def rebuild():
     skyroom_build(app, "a build during which the resource is edited")
     app.reload("a resource that was edited during a build", says="(?s)Motto.txt changed.*Duo runs again")
     app.reload("a resource that was edited during a build: once", says="Nothing changed")
+    app.write("leave", "")
+    slow = "".join(f'func slow{i}(_ a: [Int]) -> [String] {{ a.map {{ $0 * {i} }}.filter {{ $0 > 2 }}.map {{ "\\($0)" }} }}\n' for i in range(500))
+    app.edit(books, ("Text(motto())", 'Text(motto())\n            Text("edit 0")'), ("struct BooksView", f"{slow}\nstruct BooksView"))
+    text = (app.project / books).read_text()
+    later = lambda command: app.write("during.sh", f"rm during.sh; (sleep 1; {command}) > /dev/null 2>&1 &")
+    app.edit(WORDS, ('"good evening"', '"good evening" + 1'))
+    app.edit("Kit/Package.swift", ("import PackageDescription", "import PackageDescription\n"))
+    skyroom_build(app, "compile error in a later build for testing", FAILED, r"Words.swift:\d+:\d+: error: ", for_testing)
+    app.edit(WORDS, ('"good evening" + 1', '"good evening"'))
+    app.edit("Kit/Package.swift", ("import PackageDescription\n", "import PackageDescription"))
+    app.write(MOTTO, "read after the error\n")
+    app.reload("a resource after a build for testing that failed", says="(?s)Motto.txt changed.*Duo runs again")
+    for_mac = [argument if argument != app.destination else "platform=macOS,arch=arm64" for argument in app.arguments()]
+    skyroom_build(app, "the first build for the Mac", says=FIRST_BUILD, arguments=for_mac)
+    app.write(MOTTO, "read beside the Mac\n")
+    app.reload("a resource after a build for the Mac", says="(?s)Motto.txt changed.*Duo runs again")
+    app.shows("a resource after a build for the Mac", "read beside the Mac")
+    cases = [(when, how) for when in ("reload after the build", "reload during the build", "the app starts after the build") for how in ("the service", "xcodebuild")]
+    cases += [("reload after another build, for the Mac", "the service"), ("reload after the build was cancelled", "the service"),
+              ("reload during the build", "a first one with other arguments"), ("reload after the build was cancelled", "a first one with other arguments")]
+    for i, (when, how) in enumerate(cases, 1):
+        what = f"a file that was edited while {how} compiled it, {when}"
+        app.write(books, text.replace("edit 0", f"edit {i}0"))
+        app.write("edited.swift", text.replace("edit 0", f"edit {i}1"))
+        later(f"cp edited.swift {books}")
+        app.write("last.sh", "rm last.sh; touch compiled; for i in $(seq 600); do [ -e compiled ] || break; sleep 0.1; done")
+        if how == "xcodebuild":
+            app.edit("Kit/Package.swift", ("import PackageDescription", "import PackageDescription\n"))
+        if when.startswith("the app"):
+            app.quit()
+        build = subprocess.Popen([SKYROOM, "build", *app.arguments(), *([f"CASE={i}"] if how.startswith("a first") else [])], cwd=app.project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        while not (app.project / "compiled").exists() and build.poll() is None:
+            time.sleep(0.1)
+        if when == "reload during the build":
+            app.reload(what, says="^Reloaded BooksView.swift")
+            app.shows(f"{what}: then", f"edit {i}1")
+        cancelled = when.endswith("cancelled")
+        if cancelled:
+            build.terminate()
+            build.wait()
+        (app.project / "compiled").unlink(missing_ok=True)
+        said = build.communicate()[0]
+        check(f"{what}: the build", build.returncode != 0 if cancelled else build.returncode == 0 and ("with xcodebuild" in said) == (how != "the service"), said)
+        if when.startswith("the app"):
+            app.start()
+        if when.endswith("the Mac"):
+            skyroom_build(app, f"{what}: the other build", says="^Built in", arguments=for_mac)
+        if when != "reload during the build":
+            app.reload(what, says="^Reloaded BooksView.swift")
+        app.shows(what, f"edit {i}1")
+        app.reload(f"{what}: once", says="Nothing changed")
+        app.shows(f"{what}: still", f"edit {i}1")
+    app.quit()
+    app.write(books, text)
+    later("echo 'let added = 1' > Sources/Added.swift")
+    skyroom_build(app, "a build during which a file is added", arguments=app.arguments())
+    (app.project / "Sources/Excluded.swift").touch()
+    (app.project / "Sources/.#Hidden.swift").symlink_to("nowhere")
+    app.start()
+    app.reload("a file that was added during a build", says="^Reloaded .*Added.swift")
+    app.reload("a file that was added during a build: once", says="Nothing changed")
     package, project = ("import PackageDescription", "import PackageDescription\n"), "echo >> Duo.xcodeproj/project.pbxproj"
     app.write("during.sh", f"rm during.sh; {project}")
     app.edit("Kit/Package.swift", package)
@@ -828,6 +896,16 @@ def rebuild():
     app.reload("a project that each build changes", says="(?s)Package.swift changed.*Duo runs again")
     app.reload("a project that each build changes, again", says="(?s)project.pbxproj changed during the last build.*Duo runs again")
     app.reload("a project that each build changes: no more", says=r"^Nothing changed since .*\nproject.pbxproj changed during each of the last two builds: if you edited it")
+    app.quit()
+    forget(app.project)
+
+    app = App("Solo")
+    products = app.project / "dd/Build/Products/Out"
+    app.path = products / "Solo.app"
+    skyroom_build(app, "build folder with a name of its own", says=FIRST_BUILD, arguments=[*app.arguments(), f"CONFIGURATION_BUILD_DIR={products}"])
+    app.start()
+    app.edit("Solo.xcodeproj/project.pbxproj", ("objects = {\n", "objects = {\n\n"))
+    app.reload("build folder with a name of its own: the project", says="(?s)project.pbxproj changed.*Solo runs again")
     app.quit()
     forget(app.project)
 

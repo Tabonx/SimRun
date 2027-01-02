@@ -13,19 +13,25 @@
 @property (nonatomic, readonly) NSDictionary<NSString *, id> *request;    // the build, as xcodebuild asked for it
 @property (nonatomic, readonly) NSString *root;                         // the folder of the project or package, nil before a build
 @property (nonatomic, readonly) NSString *products;                     // Build/Products
+@property (nonatomic, readonly) NSDictionary<NSString *, NSString *> *folders;   // `products`, `derived` and the `platform`, also while xcodebuild records anew
+- (BOOL)builds:(NSString *)app;                                          // whether it can be from there
 @property (nonatomic, readonly) NSArray<NSString *> *inputs;             // the project's files that aren't Swift
 @property (nonatomic, readonly) NSString *database;                     // what the service knows about the build folder
 @property (nonatomic, readonly) NSArray<NSString *> *projectFiles;       // that describe it: the .xcodeproj's, Package.swift
 - (instancetype)initWithFolder:(NSString *)folder;                       // nil if there is none
 + (instancetype)recordingOf:(NSArray<NSString *> *)arguments in:(NSString *)directory;
-+ (instancetype)recordingFor:(BOOL (^)(SRRecording *recording))suits;   // the one built last
++ (NSArray<SRRecording *> *)all;                                         // the one built last first
+- (void)beginsAt:(NSDate *)started;
 - (void)used;
 - (NSDictionary<NSString *, NSDictionary *> *)written;
 - (void)builtSince:(NSDate *)started written:(NSDictionary<NSString *, NSDictionary *> *)before;   // with success, `written` before it
 @property (nonatomic, readonly) NSArray<NSDictionary *> *scripts;         // scripts.m
+@property (nonatomic, readonly) NSDate *began;   // the last build that succeeded, or the first one if none has
+@property (nonatomic, readonly) NSDate *ended;   // the last build
 - (NSString *)outdated;   // why the service can't be asked, nil if it can
 // A resource, an Objective-C file, the project: what an app that runs since `started` can't take in. nil if nothing
 - (NSString *)changedBesidesSwiftSince:(NSDate *)started;
+- (BOOL)lacks:(NSString *)source;   // a file that appeared in a folder of the project since it was recorded
 - (NSString *)touchedAgain;   // a file of the project that changed during each of the last two builds, if `changedBesidesSwiftSince:` has nothing
 - (NSDictionary *)project;
 // After xcodebuild has run: keeps what was recorded. The service can be asked if the project didn't change after `started` and is as `before`.

@@ -183,6 +183,7 @@ NSDictionary *SRBuild(SRRecording *recording) {
   int lock = open([recording.folder stringByAppendingPathComponent:@"lock"].fileSystemRepresentation, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
   flock(lock, LOCK_EX);
   recording = [SRRecording recordingOf:recording.arguments in:recording.directory];   // another one may have built while we waited
+  [recording beginsAt:began];
   NSString *reason = recording.outdated;
   NSMutableArray<NSDictionary *> *said = [NSMutableArray array];
   NSDictionary<NSString *, NSDictionary *> *written = recording.written;
@@ -265,9 +266,9 @@ static int Build(NSMutableDictionary *options, NSMutableArray<NSString *> *argum
   if (problem) {
     return FailWith(Error(@"usage", @"%@", problem), nil);
   }
-  SRRecording *recording = arguments.count ? [SRRecording recordingOf:arguments in:here] : [SRRecording recordingFor:^BOOL(SRRecording *other) {
+  SRRecording *recording = arguments.count ? [SRRecording recordingOf:arguments in:here] : [SRRecording.all filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRecording *other, id bindings) {
     return [other.directory isEqualToString:here] || (other.root && [[AbsolutePath(here) stringByAppendingString:@"/"] hasPrefix:[AbsolutePath(other.root) stringByAppendingString:@"/"]]);
-  }];
+  }]].firstObject;
   if (!recording) {
     return FailWith(Error(@"usage", @"nothing was built here with skyroom yet: pass xcodebuild's arguments the first time, as in\n"
                                     @"  skyroom build -project App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' ARCHS=arm64"), nil);

@@ -28,7 +28,10 @@ the products of the last Debug build. How to use it is in the skill's [build.md]
   changed files are primary files in it.
 - With `COMPILATION_CACHE_ENABLE_CACHING` debug info can call folders `/^src`. `compilation-prefix-map.json` says what they are.
   The cache's explicit modules aren't used.
-- An object file newer than the app is loaded as it is.
+- An object file newer than the app is loaded as it is, if its source wasn't edited since the oldest known `skyroom build` of the app
+  began. Otherwise the compiler may have read it before the edit, as it writes the object file seconds later, and the source is compiled
+  again, once in each run of the app. The dates of files don't tell which build made an object, so none is trusted more than that.
+  When `xcodebuild` itself began to build, nobody knows.
 - A reloaded module's interface goes to a temporary directory. The build's products are never written.
 
 ## Linking in the process

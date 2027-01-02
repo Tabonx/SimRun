@@ -22,7 +22,9 @@ enum { EMPTY_DIAGNOSTICS = 268 };   // bytes
   pid_t _pid;
   BOOL _erasing;                            // the app was started with --reload
   dispatch_queue_t _queue;                  // --watch
-  SRRecording *_recording;                  // the build it is from, if that was `skyroom build`
+  NSArray<SRRecording *> *_builds;          // those of `skyroom build` in its build folder, the last one first
+  SRRecording *_recording;                  // the last of them that can be repeated
+  BOOL _edited;                             // what is compiled, for certain: else a build may have read it before the edit
 }
 
 - (NSDictionary *)call:(NSString *)method with:(NSDictionary *)argument error:(NSDictionary **)error {
@@ -308,38 +310,49 @@ static NSDate *CompiledAt(NSString *object) {
   return said && silent && [said compare:built] == NSOrderedDescending ? said : built;
 }
 
+- (BOOL)generated:(NSString *)source {
+  NSString *derived = _builds.firstObject.folders[@"derived"];
+  return derived && [AbsolutePath(source) hasPrefix:[derived stringByAppendingString:@"/"]];
+}
+
 - (NSArray<NSString *> *)changedSince:(NSDate *)started rebuilt:(NSMutableArray<NSDictionary *> *)rebuilt {
   NSMutableArray<NSString *> *sources = [NSMutableArray array];
+  NSDate *oldest = [_builds valueForKeyPath:@"@min.began"];
+  _edited = NO;
   for (NSDictionary *file in _built) {
     NSString *source = file[@"source"], *object = file[@"object"], *loaded = file[@"loaded"];
     NSDate *edited = SRModified(source), *built = object ? SRModified(object) : nil, *current = loaded ? SRModified(loaded) : CompiledAt(object);
     if (!edited || ![source.pathExtension isEqualToString:@"swift"]) {
       continue;
     }
-    if (built && [built compare:loaded ? current : started] == NSOrderedDescending && [built compare:edited] != NSOrderedAscending) {
+    BOOL unsure = oldest && [edited compare:oldest] == NSOrderedDescending && ![self generated:source];
+    if (!unsure && built && [built compare:loaded ? current : started] == NSOrderedDescending && [built compare:edited] != NSOrderedAscending) {
       NSString *copy = [self newObjectFor:source];
       [NSFileManager.defaultManager copyItemAtPath:object toPath:copy error:nil];
       [rebuilt addObject:[self entryFor:source object:copy started:started]];
-    } else if (current && [edited compare:current] == NSOrderedDescending) {
+    } else if (current && ((unsure && !loaded) || [edited compare:current] == NSOrderedDescending)) {
+      _edited = _edited || [edited compare:current] == NSOrderedDescending;
       [sources addObject:source];
     }
   }
-  return [sources arrayByAddingObjectsFromArray:[self addedSince:started]];
+  NSArray<NSString *> *added = [self addedSince:started];
+  _edited = _edited || rebuilt.count || added.count;
+  return [sources arrayByAddingObjectsFromArray:added];
 }
 
-// Files that appeared next to the app's since it started.
+// Files that appeared next to the app's since then, or since the project was recorded.
 - (NSArray<NSString *> *)addedSince:(NSDate *)started {
   NSSet<NSString *> *known = [NSSet setWithArray:[_built valueForKey:@"source"]];
   NSMutableArray<NSString *> *added = [NSMutableArray array];
   for (NSString *directory in [NSSet setWithArray:[known.allObjects valueForKey:@"stringByDeletingLastPathComponent"]]) {
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:directory error:nil]) {
       NSString *path = [directory stringByAppendingPathComponent:name];
-      if (![name.pathExtension isEqualToString:@"swift"] || [known containsObject:path]) {
+      if (![name.pathExtension isEqualToString:@"swift"] || [name hasPrefix:@"."] || [known containsObject:path] || [self generated:path]) {
         continue;
       }
       NSDate *changed = nil;   // or renamed, which leaves the date of its contents
       [[NSURL fileURLWithPath:path] getResourceValue:&changed forKey:NSURLAttributeModificationDateKey error:nil];
-      if ([changed compare:started] == NSOrderedDescending) {
+      if ([changed compare:started] == NSOrderedDescending || [_recording lacks:path]) {
         [added addObject:path];
       }
     }
@@ -363,6 +376,19 @@ static NSDate *CompiledAt(NSString *object) {
   return _built.count && !_command && !_recording && ![[_built valueForKeyPath:@"source.pathExtension"] containsObject:@"swift"];
 }
 
+- (int)nothingChanged {
+  if (gJSON) {
+    PrintJSON(@{ @"files" : @[] });
+    return kOK;
+  }
+  NSString *touched = _recording.touchedAgain;
+  Print(_recording ? @"Nothing changed since the last build or reload." : @"Nothing changed in the app's Swift files since the last build or reload.");
+  if (touched) {
+    Print([NSString stringWithFormat:@"%@ changed during each of the last two builds: if you edited it, run `skyroom build` and `skyroom relaunch %d`.", touched, _pid]);
+  }
+  return kOK;
+}
+
 - (int)reload {
   NSDate *began = NSDate.date;
   NSString *error = nil;
@@ -376,9 +402,10 @@ static NSDate *CompiledAt(NSString *object) {
   _erasing = [info[@"erasing"] boolValue];
   NSDate *started = [NSDate dateWithTimeIntervalSince1970:[info[@"started"] doubleValue]];
   NSString *app = AbsolutePath(info[@"app"] ?: @"/");
-  _recording = _command ? nil : [SRRecording recordingFor:^BOOL(SRRecording *recording) {
-    return recording.products && [app hasPrefix:[AbsolutePath(recording.products) stringByAppendingString:@"/"]];
-  }];
+  _builds = _command ? nil : [SRRecording.all filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SRRecording *recording, id bindings) {
+    return [recording builds:app];
+  }]];
+  _recording = [_builds filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"products != nil"]].firstObject;
   NSString *other = [_recording changedBesidesSwiftSince:started];
   if (other) {
     return [self rebuildBecause:@[ other ]];
@@ -418,16 +445,7 @@ static NSDate *CompiledAt(NSString *object) {
     if (!_built.count && !_command) {
       return Fail(@"the app has no list of the files it was built from: pass the changed files, and the command that compiles it with --command");
     }
-    if (gJSON) {
-      PrintJSON(@{ @"files" : @[] });
-    } else {
-      NSString *touched = _recording.touchedAgain;
-      Print(_recording ? @"Nothing changed since the last build or reload." : @"Nothing changed in the app's Swift files since the last build or reload.");
-      if (touched) {
-        Print([NSString stringWithFormat:@"%@ changed during each of the last two builds: if you edited it, run `skyroom build` and `skyroom relaunch %d`.", touched, _pid]);
-      }
-    }
-    return kOK;
+    return [self nothingChanged];
   }
   NSMutableOrderedSet<NSString *> *compiled = [NSMutableOrderedSet orderedSetWithArray:sources];
   NSArray<NSDictionary *> *rebuilt = entries;
@@ -478,6 +496,9 @@ static NSDate *CompiledAt(NSString *object) {
     saved[source] = _final[source].allObjects;
   }
   [saved writeToFile:names atomically:YES];
+  if (!_files && !_command && !_edited && [answer[@"compared"] boolValue] && ![answer[@"changed"] count] && ![answer[@"added"] count] && ![answer[@"fresh"] count]) {
+    return [self nothingChanged];
+  }
   [self report:answer files:[[rebuilt valueForKey:@"source"] arrayByAddingObjectsFromArray:compiled.array] took:-began.timeIntervalSinceNow compiling:spent];
   if (compiled.count && !gJSON) {
     Print(@"  only this run has it: build before you relaunch or test the app");
