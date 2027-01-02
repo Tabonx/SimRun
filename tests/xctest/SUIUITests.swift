@@ -356,6 +356,15 @@ final class SpringBoardTests: XCTestCase {
     }
 
     @MainActor
+    func testLaunchedSpringBoardShowsTheHomeScreen() {
+        springboard.launch()
+        XCTAssertEqual(app.state, .runningBackground)
+        XCTAssertTrue(springboard.icons["Around"].waitForExistence(timeout: 10))
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+    }
+
+    @MainActor
     func testIconOnTheHomeScreenOpensTheApp() {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
