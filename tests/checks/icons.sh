@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # check: own-server parts=home,customise,capture timeout=400 slow
-# check: covers=home:src/sim/shims/app/springboard/look.m,src/sim/shims/app/system/icons.m covers=customise:src/sim/shims/app/springboard/look.m covers=capture:src/host/skyroom/capture/,src/host/skyroomd/session/screenshot.m
+# check: covers=home:src/sim/shims/app/springboard/look.m,src/sim/shims/app/system/icons.m covers=customise:src/sim/shims/app/springboard/look.m covers=capture:src/host/skyroom/capture/,src/host/skyroomd/session/screenshot.m covers=tests/apps/around/
 # The app's icon on SpringBoard's Home Screen (docs/springboard.md): its alternate one, how iOS lets all of them look, and
 # skyroom capture --icons.
 set -e

@@ -1,6 +1,7 @@
 #!/bin/zsh -f
-# check: own-server parts=banners,touches timeout=400 slow
-# check: covers=src/script/js/springboard.js,src/sim/shims/app/springboard/,src/sim/shims/app/backboard/
+# check: own-server parts=banners,touches timeout=400 slow=touches
+# check: covers=src/script/js/springboard.js,src/sim/shims/app/springboard/,src/sim/shims/app/backboard/,tests/apps/around/
+# check: covers=touches:src/script/js/springboard.js,src/sim/shims/app/springboard/,src/sim/shims/app/backboard/,tests/apps/around/
 # The runtime's SpringBoard and daemons ask for permissions and show banners (docs/springboard.md).
 set -e
 skyroom run --detach -p $PROFILE --set springboard=on $APPS/Around.app
