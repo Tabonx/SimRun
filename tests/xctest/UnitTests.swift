@@ -3,6 +3,7 @@ import Testing
 import AppKit
 #else
 import UIKit
+import WebKit
 #endif
 import XCTest
 
@@ -45,6 +46,20 @@ final class LegacyTests: XCTestCase {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         #endif
         XCTAssertFalse(windows.isEmpty)
+    }
+
+    @MainActor
+    func testTextThatAPageAddsLater() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["PAGE"] == nil, "for a clock that jumps")
+        #if !os(macOS)
+        let window = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        let web = WKWebView(frame: window.bounds)
+        window.addSubview(web)
+        window.isHidden = false
+        web.loadHTMLString("<script>setTimeout(() => document.title = 'Late', 2000)</script>", baseURL: nil)
+        let late = XCTNSPredicateExpectation(predicate: NSPredicate(format: "title == 'Late'"), object: web)
+        XCTAssertEqual(XCTWaiter.wait(for: [late], timeout: 10), .completed)
+        #endif
     }
 }
 

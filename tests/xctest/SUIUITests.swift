@@ -304,6 +304,17 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
+    func testTextThatAPageAddsLater() {
+        let web = XCUIApplication(bundleIdentifier: "dev.cyan.webtest")
+        let page = "data:text/html,<body><script>setTimeout(()=>document.body.textContent='Late',2000)</script>"
+        for arguments in [[page], [page, "-decoded"]] {
+            web.launchArguments = arguments
+            web.launch()
+            XCTAssertTrue(web.webViews.staticTexts["Late"].waitForExistence(timeout: 10), "\(arguments)")
+        }
+    }
+
+    @MainActor
     func testScreenshot() {
         let screenshot = app.screenshot()
         XCTAssertGreaterThan(screenshot.image.size.height, screenshot.image.size.width)
