@@ -16,7 +16,7 @@ said() {
 
 if [[ ${PART:-banners} == banners ]]; then
 skyroom eval Around "expect(springboard.getByText('Nothing')).toBeVisible({ timeout: 100 })
-return 1" && { echo "FAIL an assertion on SpringBoard that isn't awaited passes"; exit 1 }
+return 1" > /dev/null 2>&1 && { echo "FAIL an assertion on SpringBoard that isn't awaited passes"; exit 1 }
 
 skyroom eval Around --timeout 200 "
   const answer = async (button, name) => {
@@ -31,7 +31,7 @@ skyroom eval Around --timeout 200 "
   await answer('location', 'Don’t Allow');
 
   await app.getByRole('button', { name: 'notify', exact: true }).tap();
-  await banner().tap({ timeout: 5000 });
+  await banner().tap({ timeout: 3000 });
   await gone();
   for (const action of ['Later', 'Reply']) {
     await app.getByRole('button', { name: 'notify-actions' }).tap();

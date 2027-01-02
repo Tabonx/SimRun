@@ -208,6 +208,13 @@ void SRShellProcessStart(void) {
   SRShellReplace(@"NSXPCConnection", @"uns_isInternalUserNotificationsTool", ^BOOL(id self) {
     return YES;
   });
+  // Before each banner linkd of iOS 27.2 waits 5 s for SpringBoard's App Intents, and there are none.
+  SRReplace(object_getClass(NSXPCConnection.class), NSSelectorFromString(@"ln_applicationServiceWithError:"), ^id(id self, NSError **error) {
+    if (error) {
+      *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSXPCConnectionInvalid userInfo:nil];
+    }
+    return nil;
+  });
   SRShellReplace(@"SBHomeGrabberView", @"_calculatePresence", ^NSInteger(id self) {
     return 2;   // hidden, as it soon is over an app
   });
