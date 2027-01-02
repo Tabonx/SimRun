@@ -426,7 +426,7 @@ struct WebPage: View {
       v.loadHTMLString("""
         <meta name="viewport" content="width=device-width"><h1>Web heading</h1><p>Some <a href="#there">web link</a></p>
         <button onclick="this.textContent = 'Pressed'">Press me</button><input placeholder="Web field">
-        <p onclick="" ondblclick="this.textContent = 'Tapped twice'">Tap twice</p>
+        <p style="margin-top: 60px" onclick="" ondblclick="this.textContent = 'Tapped twice'">Tap twice</p>
         """, baseURL: nil)
       return v
     }
