@@ -13,6 +13,7 @@
 27.2,27.3 _initWithPID:token:
 26.5 _initWithWindowScene:
 26.5 _safeAreaInsetsForInterfaceOrientation:statusBarHidden:
+26.5,27.2 _safeAreaInsetsForInterfaceOrientation:statusBarHidden:statusBarAxis:
 26.5 barAlignmentsResolverForWindowControlsLayout:supportsSolariumSafeAreas:screenType:
 26.5,27.2 barPositionResolverForScreenType:preferredLandscapeBarPosition:isPhone:isVerticallyCompact:isContinuityDisplay:
 26.5,27.3 barSizeClassResolverForScreenType:isPhone:

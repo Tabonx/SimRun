@@ -98,6 +98,15 @@ objc.send(defaults, 'setDouble:forKey:', 4, 'hold');
 app.setDefaultTimeout(500);
 await key('a').tap({ timeout: 20000 });
 await expect(field('plain')).toHaveValue('a');
+app.setDefaultTimeout(20000);
+
+const version = parseFloat(objc.send(objc.send('UIDevice', 'currentDevice'), 'systemVersion'));
+const portrait = version >= 27 ? 328 : 335;
+const landscape = version >= 27 ? 224 : 208;
+await expect(app.getByTestId('status')).toHaveText(`guide ${portrait}, notified ${portrait}`);
+await app.set({ orientation: 'landscape-left' });
+await expect(app.getByTestId('status')).toHaveText(`guide ${landscape}, notified ${landscape}`);
+await app.set({ orientation: 'portrait' });
 
 // a suggestion is a button without a name until there are words, but what the app puts above the keys needs one
 await focus('accessory', '\\d+');
