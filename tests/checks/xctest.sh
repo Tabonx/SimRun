@@ -364,6 +364,7 @@ again=$(grep "Retrying" $work/log)
 [[ -n $again && $again != *(MinimizeWindow|Parcel)* ]] || fail "what SkyRoom refuses is made again, or nothing is: $again
 $(tail -40 $work/log)"
 grep -A12 "^Main Thread Checker" $work/log && fail "what has to be on the main thread"
+grep "XCSynthesizedEventRecord" $work/log && fail "SkyRoom's own log, unasked"
 for test in ${(k)why}; do
   said=$(grep "\"NotSupportedTests/$test()\"" $work/out)
   [[ $said == *"$why[$test]"* ]] || fail "the failure of $test doesn't say: $why[$test], but $said"
@@ -469,7 +470,8 @@ unsigned=build/xctest/unsigned$RUNTIME_VERSION/SUIUITests-Runner.app   # always 
 rm -rf $unsigned && ditto build/xctest/SUIUITests-Runner.app $unsigned && rm -r $unsigned/_CodeSignature
 cp "$(xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner" $unsigned/SUIUITests-Runner
 check "a UI test runner built with signing off" 0 "passed SUIUITests/testStepperCounts()" \
-  --only SUIUITests/testStepperCounts --app build/xctest/SUI.app $unsigned
+  -v --only SUIUITests/testStepperCounts --app build/xctest/SUI.app $unsigned 2> $work/verbose
+[[ $(< $work/verbose) == *"Tap "* ]] && ! grep -E "implemented in both|XCSynthesizedEventRecord" $work/verbose || fail "what -v prints of a UI test"
 fi
 
 (( failures )) && { print "$failures failed"; exit 1; }
