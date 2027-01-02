@@ -140,8 +140,27 @@ static NSArray *SRChildren(id e, BOOL *geometric) {
   return parts;
 }
 
+@interface UIView (SRController)
+- (UIViewController *)_viewDelegate;   // the controller whose view it is
+@end
+
+// The bubble with which WebKit says what is wrong with a field of a page. It is modal and hides its text, which it only announces,
+// but the page below takes touches all the time.
+static BOOL SRIsPageBubble(UIViewController *c) {
+  return c && [NSStringFromClass(c.class) isEqualToString:@"WebValidationBubbleViewController"];
+}
+
+static BOOL SRHoldsPageBubble(UIView *v) {
+  for (UIViewController *c = v.window.rootViewController.presentedViewController; c; c = c.presentedViewController) {
+    if (SRIsPageBubble(c) && c.presentationController.containerView == v) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 static BOOL SRHidden(id e) {
-  if ([e accessibilityElementsHidden]) {
+  if ([e accessibilityElementsHidden] && !([e isKindOfClass:UIView.class] && SRIsPageBubble([e _viewDelegate]))) {
     return YES;
   }
   if ([e isKindOfClass:UIView.class]) {
@@ -151,9 +170,6 @@ static BOOL SRHidden(id e) {
   return NO;
 }
 
-@interface UIView (SRController)
-- (UIViewController *)_viewDelegate;   // the controller whose view it is
-@end
 static NSDictionary *SRRect(CGRect r) {
   return @{ @"x": @(r.origin.x), @"y": @(r.origin.y), @"width": @(r.size.width), @"height": @(r.size.height) };
 }
@@ -417,7 +433,7 @@ static BOOL SRHidesSiblings(UIView *v) {
   for (UIView *k in SRSubviews(v)) {
     hides = hides || ([k isKindOfClass:dimming] && k.accessibilityViewIsModal && !SRHidden(k));
   }
-  return hides;
+  return hides && !SRHoldsPageBubble(v);
 }
 
 // Whether v, or a view in it, is a plain color all over the screen.
@@ -513,6 +529,14 @@ static BOOL SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *ou
   if (SRAXNeed(e) || ([e isKindOfClass:UIView.class] && SRAXNeed([e nextResponder]))) {
     gNewBundles = YES;
   }
+  static Class separator;   // between the columns of a split view: UIKit's own, without a name, also at the edge of the screen
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    separator = NSClassFromString(@"_UISplitViewControllerAdaptiveColumnSeparatorView");
+  });
+  if ([e isKindOfClass:separator]) {
+    return NO;
+  }
   if ([e isAccessibilityElement]) {   // AX clients stop here
     NSDictionary *record = SRNamedByRemote(SRRecordWithParts(e, groups, screen), e);
     BOOL saysNothing = [record[@"role"] isEqual:@"element"] && ![record[@"name"] length] && ![record[@"value"] length] && ![record[@"id"] length];
@@ -549,9 +573,12 @@ static BOOL SRCollectIn(id e, NSArray *groups, CGRect screen, NSMutableArray *ou
     SRAddView(SRIdentified(e), groups, screen);
   }
   groups = g ? [groups arrayByAddingObject:g] : groups;
-  for (id k in kids) {
+  NSArray *all = kids;
+  for (id k in all) {
     if ([k isKindOfClass:UIView.class] && SRHidesSiblings(k)) {
       kids = @[ k ];
+    } else if (kids != all && [k isKindOfClass:UIView.class] && SRHoldsPageBubble(k)) {   // over a page in a sheet
+      kids = [kids arrayByAddingObject:k];
     }
   }
   if (!geometric) {

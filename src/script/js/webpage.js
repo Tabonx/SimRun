@@ -194,7 +194,8 @@ const read = (n, act, ...more) => {
   };
   const visit = (e, at) => {
     if (isText(e)) {
-      const name = beside(e, 'previousSibling') ? '' : tidy(textsFrom(e).map(text => text.data).join(''));
+      const shown = e.ownerDocument.defaultView.getComputedStyle(e.parentElement ?? e.getRootNode().host).visibility === 'visible';
+      const name = !shown || beside(e, 'previousSibling') ? '' : tidy(textsFrom(e).map(text => text.data).join(''));
       if (name) {
         add(e, 'text', rectOf(e), at, { name });
       }
@@ -239,6 +240,11 @@ const read = (n, act, ...more) => {
     inside(e).forEach(k => visit(k, at));
     if (id) {
       pass(id, out.slice(before));
+    }
+    const [text, ...others] = out.slice(before);   // what has other elements in it may have more of them a moment later
+    if (e.id && text?.role === 'text' && !others.length && nodes.byNumber.get(text.n).deref()?.parentNode === e) {
+      text.domId = e.id;
+      text.id ||= e.id;
     }
   };
   if (document.body) {

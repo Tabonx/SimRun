@@ -87,6 +87,7 @@ bundles, a timer applies them 0.5 s after the last, and 189 of 410 categories co
 - **What presents a page** is known by the view's controller, `-[UIView _viewDelegate]`: `nextResponder` isn't it in SwiftUI. The `dialog` of a
   snapshot is a `UIAlertController`'s, a `sheet` one that a `UISheetPresentationController` presents.
 - **A modal view hides its siblings.** UIDimmingView is modal too, next to its sheet, and is passed over.
+  WebKit's bubble about a field of a form is modal too, but the page below takes touches, so both are there.
 - **Scrolling into view** is `_accessibilityScrollToVisible`, which SwiftUI implements for lazy stacks. Their off-screen cells
   report stale frames.
 - **Web pages:** the tree is in WebKit's process, where only the system's clients reach it. `webpage.js` runs in the page instead,
