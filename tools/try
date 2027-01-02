@@ -108,7 +108,7 @@ unlock
 eval "$($skyroom env)"
 lock server
 log_start=$(stat -f %z $SKYROOMD_LOG 2> /dev/null || print 0)
-exec {launch}< <(exec $skyroom run --detach --headless --mute --json --while $$ "${run_options[@]}" $app "${arguments[@]}" < /dev/null)
+exec {launch}< <(exec $skyroom run --detach --headless --mute --json --while $$ "${run_options[@]}" $app ${arguments:+--} "${arguments[@]}" < /dev/null)
 launcher=$sysparams[procsubstpid]   # $! is 0 here, and `kill 0` ends the caller of this script too
 if ! read -r -t 55 -u $launch launched; then
   hung $($skyroom list --json | jq --arg path ${app:a} '.apps[] | select(.path == $path) | .pid')

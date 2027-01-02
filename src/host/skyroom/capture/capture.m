@@ -596,7 +596,7 @@ static int Capture(NSMutableDictionary *o, NSMutableArray<NSString *> *rest) {
 const Command CaptureCommand = {
   .name = @"capture",
   .does = @"pictures of many states, devices and settings at once; compare with earlier ones",
-  .synopsis = @"-o <folder> [options] <App.app> [args...]",
+  .synopsis = @"-o <folder> [options] <App.app> [[--] args...]",
   .help = @"A picture of each state on each device (-d, repeatable), or of a macOS app in each size of its window (--size, repeatable), with each combination of settings (--set <key>=<value>,<value>..., repeatable), every one of a run of its own, headless and with no data (-p: with a copy of this profile's). Exits 1 if a state failed or differs.\n"
           @"Without -f there is one state, the first screen. The file has them as an object:\n"
           @"  ({ home: {},\n"

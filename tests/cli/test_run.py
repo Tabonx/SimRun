@@ -1,4 +1,5 @@
 """`skyroom run`: launching, its limits, and what becomes of an app whose client goes away."""
+import json
 import os
 import shutil
 import subprocess
@@ -112,10 +113,26 @@ class Launching(unittest.TestCase):
         done = skyroom("logs", "FailTest", "-n", "20001")
         self.assertEqual((done.stdout.splitlines(), done.stderr), (lines, ""))
 
-    def test_says_that_options_go_before_the_app(self):
-        done = skyroom("run", "--headless", "--mute", FAIL_TEST, "exit", "--detach", "-p", "other", "-x")
-        for option, warned in (("--detach", True), ("-p", True), ("-x", False)):
-            self.assertEqual(f"{option} comes after the app" in done.stderr, warned, done.stderr)
+    def test_refuses_its_long_options_after_the_app(self):
+        for command in ["run", "--detach", "--headless", "--mute"], ["capture", "-o", os.path.join(new_folder("refused"), "pictures")]:
+            for late in ["--headless"], ["exit", "--detach"], ["--set=appearance=dark"], ["-p", "--", "--mute"], ["--help"]:
+                with self.subTest(command=command[0], late=late):
+                    done = skyroom(*command, FAIL_TEST, *late)
+                    self.assertEqual((done.returncode, done.stdout), (2, ""), done.stderr)
+                    self.assertRegex(done.stderr, "^skyroom: --")
+                    self.assertIn(f"is an option of skyroom {command[0]}, which goes before the app. To give it to the app: FailTest.app -- {late[-1]}\n", done.stderr)
+        self.assertEqual(json.loads(skyroom("run", "--headless", "--mute", FAIL_TEST, "--detach", "--json").stdout)["error"]["code"], "usage")
+        self.assertNotIn("FailTest", running())
+
+    def test_gives_the_app_what_is_its_own(self):
+        def given(*args):
+            self.assertEqual(launch(FAIL_TEST, *args)[0], 0)
+            done = skyroom("eval", "FailTest", "return objc.send(objc.send('NSProcessInfo', 'processInfo'), 'arguments').slice(1).join(' ')")
+            skyroom("quit", "FailTest")
+            return done.stdout.strip()
+        self.assertEqual(given("--", "--detach", "--", "-p", "--json"), "--detach -- -p --json")
+        self.assertEqual(given("-x", "--unknown", "--unknown=1", "-p", "other"), "-x --unknown --unknown=1 -p other")
+        self.assertIn("-p comes after the app", skyroom("run", "--detach", "--headless", "--mute", FAIL_TEST, "-p", "other").stderr)
 
     def test_never_draws(self):
         self.failure("timeout", 5, "--timeout", "2", FAIL_TEST, "blank")
