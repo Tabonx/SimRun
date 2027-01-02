@@ -470,10 +470,23 @@ def build():
         check(f"{what}: xcodebuild makes the same", not changed, "\n".join(changed))
         return compiled
 
+    wrong = {"scheme": ["Dou" if argument == "Duo" else argument for argument in app.arguments()],
+             "destination": [argument if argument != app.destination else "platform=iOS Simulator,name=None" for argument in app.arguments()],
+             "project": ["None.xcodeproj" if str(argument).endswith(".xcodeproj") else argument for argument in app.arguments()]}
+    skyroom_build(app, "wrong scheme at first", FAILED, "scheme named", wrong["scheme"])
     skyroom_build(app, "build without a recording", 2, "pass xcodebuild's arguments the first time")
     skyroom_build(app, "first build", says=FIRST_BUILD, arguments=app.arguments())
     app.write("notes.txt", "a file next to the project")
     skyroom_build(app, "without arguments, from the service")
+    for what, arguments in wrong.items():
+        skyroom_build(app, f"wrong {what}", FAILED, "error: ", arguments)
+        skyroom_build(app, f"without arguments after a wrong {what}")
+    app.edit(LIBRARY, ("books.count))", "books.count) + 1)"))
+    skyroom_build(app, "compile error with other arguments", FAILED, r"Library.swift:\d+:\d+: error: ", [*app.arguments(), f"CONFIGURATION_BUILD_DIR={app.project}/other"])
+    app.edit(LIBRARY, ("books.count) + 1)", "books.count))"))
+    skyroom_build(app, "compile error with other arguments, corrected")
+    check("compile error with other arguments, corrected: they are built again", (app.project / "other/Duo.app/Info.plist").exists())
+    skyroom_build(app, "the first arguments again", arguments=app.arguments())
     app.edit(WORDS, ("good morning", "good evening"))
     skyroom_build(app, "an edit")
     compiled = same_as_xcodebuild("an edit")

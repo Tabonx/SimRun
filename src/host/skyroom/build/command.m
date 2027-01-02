@@ -151,7 +151,8 @@ static NSDictionary *RunXcodebuild(SRRecording *recording) {
   NSString *said = [NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil] ?: @"";
   NSArray<NSDictionary *> *diagnostics = DiagnosticsOfXcodebuild(said);
   BOOL explained = [[diagnostics valueForKey:@"kind"] containsObject:@"error"];
-  return @{ @"status" : @(status != 0), @"diagnostics" : diagnostics, @"log" : log,
+  BOOL picked = [said rangeOfString:@"\\*\\* (TEST )?BUILD \\w+ \\*\\*" options:NSRegularExpressionSearch].location != NSNotFound;   // else it never got as far as a build
+  return @{ @"status" : @(status != 0), @"diagnostics" : diagnostics, @"log" : log, @"picked" : @(picked),
             @"failed" : status && !explained ? @[ EndOf(said) ] : @[] };
 }
 
@@ -208,7 +209,9 @@ NSDictionary *SRBuild(SRRecording *recording) {
       StartBuilder(recording);
     }
   }
-  [recording used];
+  if (recording.ended || [result[@"picked"] boolValue]) {   // not a typo in the scheme
+    [recording used];
+  }
   if (![result[@"status"] intValue]) {
     [recording builtSince:began written:written];
     if (recording.products.length) {
