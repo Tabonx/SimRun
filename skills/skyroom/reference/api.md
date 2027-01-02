@@ -112,7 +112,7 @@ than the default also counts for how long the app may take to handle the input. 
 | `longPress({ duration = 800 })` | A long press at the same point. |
 | `dragTo(locator, { hold = 550, duration = 500, targetPosition })` | Presses until iOS lifts the element, then moves it onto the other one: reorders rows, moves cards. A row takes the target row's place. Both have to fit on the screen. |
 | `swipe("left", { duration = 300 })` | Swipes over the element, `"left"` for a row's actions. Also `"right"`, `"up"`, `"down"`. |
-| `fill(text)` | Focuses the text field and replaces its text, as one edit. `fill("")` clears it. Sets a slider, a rating, a picker wheel or anything else with the role `slider` to a value as the snapshot shows it: `fill("9")` for `9 of 10`, `fill("70%")`, `fill("October")`. If it can't have that value, the error says which it can. |
+| `fill(text)` | Focuses the text field and replaces its text, as one edit. `fill("")` clears it. Sets a slider, a rating, a picker wheel or anything else with the role `slider` to a value as the snapshot shows it: `fill("9")` for `9 of 10`, `fill("70%")`, `fill("October")`. If it can't have that value, the error says which it can. A date or time field of a web page takes what its `value` has: `fill("2027-03-04")`. |
 | `type(text)` | Focuses the text field and types at the cursor, one character at a time. `\n` and `\t` press Enter and Tab. |
 | `press(key)` | Presses a key, into the element if it's a text field. |
 | `scrollIntoView()` | Scrolls until the element is on screen. |

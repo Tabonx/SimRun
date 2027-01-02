@@ -59,7 +59,7 @@ NSDictionary *SRMacWebSays(SRWebElement *e) {
   } else if ([@[ @"checkbox", @"switch" ] containsObject:says[@"role"]]) {
     says[@"value"] = on ? @"on" : @"off";
   }
-  says[@"traits"] = [e.found[@"picks"] boolValue] ? @[ NSAccessibilityDateTimeAreaRole ] : @[];
+  says[@"traits"] = @[];
   return says;
 }
 BOOL SRMacWebScroll(SRWebElement *e) {

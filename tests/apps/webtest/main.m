@@ -2,7 +2,7 @@
 // WEBTEST_DUMP=1: print the web view's layer tree 2 s after each finished navigation.
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
-@interface VC : UIViewController <WKNavigationDelegate> @property (nonatomic, strong) WKWebView *web;
+@interface VC : UIViewController <WKNavigationDelegate, WKUIDelegate> @property (nonatomic, strong) WKWebView *web;
 @end
 static void dump(CALayer *l, int depth) {
     NSString *contents = l.contents ? NSStringFromClass([l.contents class]) : @"-";
@@ -20,6 +20,7 @@ static CFTimeInterval gStart;
     self.web = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:[WKWebViewConfiguration new]];
     self.web.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.web.navigationDelegate = self;
+    self.web.UIDelegate = self;
     [self.view addSubview:self.web];
     NSArray *args = NSProcessInfo.processInfo.arguments;
     NSString *url = args.count > 1 && [args[1] containsString:@"://"] ? args[1] : nil;
@@ -45,6 +46,13 @@ static CFTimeInterval gStart;
             fflush(stdout);
         });
     }
+}
+- (void)webView:(WKWebView *)w runJavaScriptAlertPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(void))done {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:message message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        done();
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 - (void)webView:(WKWebView *)w didFailProvisionalNavigation:(WKNavigation *)n withError:(NSError *)e {
     printf("[webtest] provisional failure: %s\n", e.description.UTF8String);

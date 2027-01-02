@@ -188,7 +188,7 @@ class Locator {
     const e = await this._one('fill', { ...opts, reach: true });
     if (e.role === 'slider' || e.role === 'spinbutton' || e.traits.includes('AXDateTimeArea')) {
       await internal.adjust(this, e, String(text), opts.timeout ?? defaults.timeout);
-    } else {
+    } else if (!await internal.setDate(e, String(text), `${this}.fill(…)`)) {
       await this._edit('fill', opts, e);
       await internal.fill('fill', text, `${this}.fill(…)`);
     }
