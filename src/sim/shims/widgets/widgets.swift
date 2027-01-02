@@ -98,7 +98,7 @@ let kFamilies = [1: "small", 2: "medium", 3: "large", 4: "extraLarge", 10: "circ
     }
     let prefix = "appintent:"
     guard type.hasPrefix(prefix) else {
-      return (NSClassFromString(type) as? INIntent.Type)?.init()
+      return SRWidgetsDefaultIntent(type)
     }
     return INAppIntent(appBundleIdentifier: Bundle.main.bundleIdentifier!, appIntentIdentifier: String(type.dropFirst(prefix.count)),
                        serializedParameters: [:])

@@ -37,4 +37,25 @@ NS_ASSUME_NONNULL_BEGIN
                         appIntentIdentifier:(NSString *)intent
                        serializedParameters:(NSDictionary *)parameters;
 @end
+
+// A parameter in an .intentdefinition, and what makes it valid: a value of another one.
+@class INCodableAttribute;
+@interface INCodableAttributeRelationship : NSObject
+@property (readonly, nullable) INCodableAttribute *parentCodableAttribute;
+@property (readonly) NSUInteger relation;   // 0: none
+- (BOOL)compareValue:(nullable id)parentValue;
+@end
+@interface INCodableAttribute : NSObject
+@property (readonly, nullable) INCodableAttributeRelationship *relationship;
+@property (readonly) NSString *propertyName;
+@property (readonly) NSUInteger modifier;   // 0 for an array
+@property (readonly) BOOL supportsDynamicEnumeration;   // the app's Intents extension has its values
+@property (readonly, nullable) id metadata;
+@end
+@interface INIntent (SRDefinition)
+- (nullable id)_codableDescription;
+@end
+
+// The intent of a widget nobody has configured: with the defaults its .intentdefinition has.
+INIntent *_Nullable SRWidgetsDefaultIntent(NSString *className);
 NS_ASSUME_NONNULL_END

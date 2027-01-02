@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #include <objc/runtime.h>
 #include <xpc/xpc.h>
+#import "include/ChronoServices.h"
 #include "common.h"
 
 extern void SRWidgetsAnswer(id exported, NSData *json, void (^reply)(NSData *json, NSString *error));
@@ -33,6 +34,27 @@ void SRWidgetsRegisterDecoders(void) {
       RegisterModifier(type, modifier);
     }
   }
+}
+
+@interface NSObject (SRIntentDefinition)
+- (NSArray<INCodableAttribute *> *)displayOrderedAttributes;
+- (id)defaultValueForIntentDefaultValueProvider;
+@end
+INIntent *SRWidgetsDefaultIntent(NSString *className) {
+  INIntent *intent = [NSClassFromString(className) new];
+  for (INCodableAttribute *attribute in [[intent _codableDescription] displayOrderedAttributes]) {
+    INCodableAttributeRelationship *relationship = attribute.relationship;
+    INCodableAttribute *parent = relationship.relation ? relationship.parentCodableAttribute : nil;
+    if (parent && ![relationship compareValue:[intent valueForKey:parent.propertyName]]) {
+      continue;
+    }
+    id metadata = attribute.supportsDynamicEnumeration ? nil : attribute.metadata;
+    id value = [metadata respondsToSelector:@selector(defaultValueForIntentDefaultValueProvider)] ? [metadata defaultValueForIntentDefaultValueProvider] : nil;
+    if (value) {
+      [intent setValue:attribute.modifier == 0 && ![value isKindOfClass:NSArray.class] ? @[ value ] : value forKey:attribute.propertyName];
+    }
+  }
+  return intent;
 }
 
 @interface NSObject (SRExtension)
