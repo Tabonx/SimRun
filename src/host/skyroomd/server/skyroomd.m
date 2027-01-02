@@ -266,7 +266,7 @@ static BOOL ProcessGone(pid_t pid) {
   for (NSString *system in [NSFileManager.defaultManager contentsOfDirectoryAtPath:SREnvironment.misfitsDirectory error:nil]) {
     misfits[system] = [SREnvironment misfitsIn:system];
   }
-  [client finish:@{ @"pid": @(getpid()), @"runtime": [SRRuntime runtimeAtRoot:SREnvironment.runtimeRoot].name ?: SREnvironment.runtimeRoot ?: @"",
+  [client finish:@{ @"pid": @(getpid()), @"runtime": SREnvironment.defaultRuntime.name ?: SREnvironment.runtimeRoot ?: @"",
                     @"instances": @(_runs.running.count), @"misfits": misfits, @"protocol": @SKYROOMD_PROTOCOL }];
 }
 - (void)stopRequest:(NSDictionary *)d client:(SRClient *)client {

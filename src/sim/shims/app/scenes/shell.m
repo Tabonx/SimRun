@@ -76,7 +76,6 @@ extern CFTypeRef MGCopyAnswer(CFStringRef question);
                    margins:(UIEdgeInsets)margins metadata:(NSDictionary *)metadata;
 - (CGRect)rect;
 @end
-typedef NS_ENUM(long long, SRRegionType) { SRRegionExclusion = 1, SRRegionSurface = 2 };
 
 // ---------- simshell's answers
 static NSString *gCache;

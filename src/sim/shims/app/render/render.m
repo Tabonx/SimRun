@@ -1,8 +1,8 @@
 // render — app.dylib's render module: rendering inside the sim app (SIM platform).
 //   1. start the sim-QuartzCore render server in-process (what backboardd does), before the scenes module starts: the
 //      app's UIScreen and scene take the render server's main display.
-//   2. act as the scene host (SpringBoard's job): a displayable CAContext on the main display whose root is a
-//      CALayerHost per scene layer context id reported by the scenes module.
+//   2. act as the scene host (SpringBoard's job): a displayable CAContext on the display in use with a CALayerHost for
+//      each layer of the scene.
 #import <Foundation/Foundation.h>
 #import <QuartzCore/QuartzCore.h>
 #import "app.h"
@@ -99,13 +99,9 @@ static void host_layers(void) {
   [CATransaction flush];
 }
 
-static void layers_cb(const uint32_t *ids, const double *levels, size_t n, void *ctx) {
-  NSMutableArray *a = [NSMutableArray array];
-  for (size_t i = 0; i < n; i++) {
-    [a addObject:@(ids[i])];
-  }
+void SRRenderSetLayers(NSArray<NSNumber *> *contextIDs) {
   dispatch_async(dispatch_get_main_queue(), ^{
-    gScene = a;
+    gScene = contextIDs;
     host_layers();
   });
 }
@@ -193,12 +189,4 @@ void SRRenderStart(void) {
   if (ps.doubleValue > 0) {
     gScale = ps.doubleValue;
   }
-  SRScenesSetLayersCallback(layers_cb, NULL);
-  dispatch_async(dispatch_get_main_queue(), ^{
-    uint32_t cid = SRScenesGetMainContextID();
-    if (cid) {
-      gScene = @[ @(cid) ];
-      host_layers();
-    }
-  });
 }

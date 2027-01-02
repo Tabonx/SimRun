@@ -237,7 +237,7 @@ static const unsigned long long kShadersAtMost = 500 << 20;
     if (!SREnvironment.installedRuntimes.count) {   // simctl didn't answer
       return;
     }
-    NSString *ours = [SRRuntime runtimeAtRoot:[SREnvironment runtimeRoot]].build, *shaders = [SREnvironment shadersDirectory];
+    NSString *ours = SREnvironment.defaultRuntime.build, *shaders = [SREnvironment shadersDirectory];
     for (NSString *cache in @[ shaders, [SREnvironment launchServicesDirectory] ]) {
       for (NSString *name in [fm contentsOfDirectoryAtPath:cache error:nil]) {
         NSString *build = [name componentsSeparatedByString:@"-"].firstObject, *path = [cache stringByAppendingPathComponent:name];

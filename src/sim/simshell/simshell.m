@@ -106,7 +106,6 @@ static id Ask(NSString *key, id (^question)(void)) {
 }
 
 // The screen, its camera and the status bar, as SBSceneRegionsUpdater has them on an iPhone Duo.
-typedef NS_ENUM(NSUInteger, SRRegionType) { SRRegionExclusion = 1, SRRegionSurface, SRRegionBoundary };
 static id Region(NSString *name, CGRect frame, SRRegionType type, BOOL active, UIEdgeInsets margins) {
   return [NSClassFromString(@"_UISceneRegion") regionWithIdentifier:[@"com.apple.springboard." stringByAppendingString:name]
       referenceFrame:frame type:type active:active margins:margins metadata:nil];
