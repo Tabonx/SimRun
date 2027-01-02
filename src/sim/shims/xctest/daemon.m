@@ -129,7 +129,6 @@ static BOOL gHome;             // a test has looked into SpringBoard, and so see
 static void Background(SRTarget *t, void (^done)(NSError *)) {
   t.state = SRBackground;
   [t.peer send:@{ @"op": @"system", @"name": @"background", @"args": @{ @"home": @(gHome && t == gLast) } } reply:^(NSDictionary *answer) {
-    Report(t);
     done(answer[@"error"]);
   }];
 }
@@ -171,7 +170,7 @@ static void Heard(SRTarget *t, NSDictionary *message) {
     }
   } else if ([message[@"foreground"] boolValue]) {
     CameForward(t);
-  } else if (t.state == SRForeground) {
+  } else if (t.state != SRNotRunning) {
     t.state = SRBackground;
     Report(t);
   }
@@ -334,6 +333,13 @@ static void Terminate(SRTarget *t, void (^done)(NSError *)) {
     done(nil);
     return;
   }
+  if (t == SpringBoard()) {   // the one of iOS would start again, which puts the app in the background
+    t.state = SRNotRunning;
+    Report(t);
+    SRTarget *app = Foreground();
+    app ? Background(app, done) : done(nil);
+    return;
+  }
   dispatch_block_t release = SRHoldClock("the app's end", 60);
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
     AskSkyRoom(@{ @"action": @"quit", @"instance": @(t.pid).stringValue, @"untold": @YES });
@@ -361,7 +367,12 @@ static void BringForward(SRTarget *t, void (^done)(NSError *)) {
 void SRLaunchApp(NSString *bundleID, NSString *path, NSArray *arguments, NSDictionary *environment, NSURL *url, void (^done)(NSError *)) {
   SRTarget *t = TargetFor(bundleID, path.length ? path : nil);
   if (t == SpringBoard()) {
-    WithSpringBoard(YES, done);
+    WithSpringBoard(YES, ^(NSError *error) {
+      if (!error && t.state == SRNotRunning) {
+        ReportSpringBoard(gLast.springBoard);
+      }
+      done(error);
+    });
   } else if (!t.path) {
     done(Error([NSString stringWithFormat:@"skyroom test doesn't know where the app %@ is", bundleID]));
   } else if (TARGET_OS_OSX && Foreground() && Foreground() != t) {
