@@ -290,6 +290,7 @@ static void fake_launch_services_database(void) {
 static void extension_main(void) {
   gVerbose = getenv("WEBKIT_VERBOSE") != NULL;
   fake_launch_services_database();
+  SRTypesStart();   // WebKit shows a file only if it knows its MIME type
   void (*handler)(xpc_connection_t) = dlsym(RTLD_DEFAULT, "ExtensionEventHandler");
   if (!handler) {
     fprintf(stderr, "[webkit] %s: WebKit's ExtensionEventHandler not found\n", getprogname());
