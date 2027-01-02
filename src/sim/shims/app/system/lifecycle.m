@@ -276,7 +276,7 @@ static void SRSend(BOOL foreground, NSSet *actions, dispatch_block_t done) {
 
 static void SRMoveTo(SRShown shown, NSSet *actions, dispatch_block_t done) {
   SRSend(shown == SRShownApp, actions, ^{
-    if (SRSpringBoardOn()) {
+    if (SRSpringBoardOn() || shown == SRShownApp) {
       SRSpringBoardShow(shown, done ?: ^{});
     } else if (done) {
       done();

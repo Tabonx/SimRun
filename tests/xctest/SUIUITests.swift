@@ -154,6 +154,53 @@ final class SUIUITests: XCTestCase {
     }
 
     @MainActor
+    func testHinge() throws {
+        let hinge = try XCTUnwrap(XCUIDevice.shared.hinge)
+        let window = app.windows.firstMatch, springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func check(_ angle: CGFloat, _ width: CGFloat) {
+            XCTAssertEqual(hinge.angle, angle, accuracy: 0.01)
+            wait { window.frame.size.width == width }
+            XCTAssertEqual(window.frame.origin, .zero)
+            XCTAssertEqual(XCUIScreen.main.screenshot().image.size.width, width)
+        }
+        check(0, 466)
+        _ = springboard.icons.firstMatch.exists
+        hinge.angle = .pi
+        check(.pi, 951)
+        app.steppers.buttons["Increment"].tap()
+        XCTAssertTrue(app.staticTexts["Count: 1"].waitForExistence(timeout: 5))
+        hinge.angle = .pi / 2
+        check(130 * .pi / 180, 951)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        check(130 * .pi / 180, 669)
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
+        check(130 * .pi / 180, 951)
+        hinge.angle = 0
+        check(0, 466)
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(springboard.icons["SUI"].waitForExistence(timeout: 20))
+    }
+
+    // An expected failure ends a test, so these three end with it.
+    @MainActor
+    func testHingeStaysBehindTheHomeScreen() throws {
+        let hinge = try XCTUnwrap(XCUIDevice.shared.hinge)
+        XCUIDevice.shared.press(.home)
+        hinge.angle = 0
+        XCTExpectFailure { hinge.angle = .pi } issueMatcher: { $0.compactDescription.contains("only while the app under test is in front") }
+    }
+
+    @MainActor
+    func testSpringBoardIsThereOnlyOnTheCover() throws {
+        let hinge = try XCTUnwrap(XCUIDevice.shared.hinge)
+        hinge.angle = .pi
+        addTeardownBlock { @MainActor in hinge.angle = 0 }
+        let icon = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons.firstMatch
+        XCTExpectFailure { _ = icon.exists } issueMatcher: { $0.compactDescription.contains("set XCUIDevice.shared.hinge.angle to 0 first") }
+    }
+
+    @MainActor
     func testAppearance() {
         XCUIDevice.shared.appearance = .dark
         XCTAssertEqual(XCUIDevice.shared.appearance, .dark)
@@ -300,6 +347,28 @@ final class SpringBoardTests: XCTestCase {
         XCTAssertTrue(alert.label.contains("Around"), alert.label)
         alert.buttons["Don’t Allow"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["camera false"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testHingeStaysWhileAnAlertIsUp() throws {
+        let hinge = try XCTUnwrap(XCUIDevice.shared.hinge)
+        app.buttons["camera"].tap()
+        XCTAssertTrue(springboard.alerts.firstMatch.waitForExistence(timeout: 10))
+        XCTExpectFailure { hinge.angle = .pi } issueMatcher: { $0.compactDescription.contains("without an alert of iOS over it") }
+    }
+
+    @MainActor
+    func testHingeMovesAnAppThatWasBehindAnother() throws {
+        let hinge = try XCTUnwrap(XCUIDevice.shared.hinge)
+        XCTAssertFalse(springboard.alerts.firstMatch.exists)
+        XCUIApplication(bundleIdentifier: "dev.cyan.sui").launch()
+        hinge.angle = .pi
+        app.activate()
+        app.buttons["Taps: 0"].tap()
+        XCTAssertTrue(app.buttons["Taps: 1"].waitForExistence(timeout: 5))
+        hinge.angle = 0
+        app.buttons["Taps: 1"].tap()
+        XCTAssertTrue(app.buttons["Taps: 2"].waitForExistence(timeout: 5))
     }
 
     @MainActor

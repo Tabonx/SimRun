@@ -24,6 +24,8 @@ skyroom test --clock jump --only MyAppTests/LoginTests --only OtherTests/testOne
 - `--sandbox` keeps the tests and the app out of the Mac's files, as with `skyroom run`. Use it for code you don't trust.
 - UI tests can answer permission alerts, tap banners and use the Home Screen through `com.apple.springboard`, but not
   the apps of iOS. Key names on the on-screen keyboard are lowercase.
+- On an iPhone Duo `XCUIDevice.shared.hinge` takes the nearest of 0°, 130° and 180°, and reads as that angle. SpringBoard is there only
+  at 0°, and the phone can't be folded while the Home Screen or an alert of iOS is up.
 
 ## Tests of a Swift package
 

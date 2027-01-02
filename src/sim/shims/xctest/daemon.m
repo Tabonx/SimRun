@@ -126,6 +126,8 @@ static void ReportAlert(SRTarget *t) {
 }
 static SRTarget *gLast;        // the app last in front
 static BOOL gHome;             // a test has looked into SpringBoard, and so sees the Home Screen
+static BOOL gAlert;            // one of iOS was up when SpringBoard was asked last
+static double gHingeAngle;     // of an iPhone Duo, in radians
 static void Background(SRTarget *t, void (^done)(NSError *)) {
   t.state = SRBackground;
   [t.peer send:@{ @"op": @"system", @"name": @"background", @"args": @{ @"home": @(gHome && t == gLast) } } reply:^(NSDictionary *answer) {
@@ -177,12 +179,17 @@ static void Heard(SRTarget *t, NSDictionary *message) {
 }
 // `use` once SpringBoard is there and has shown what the app asked it for. Starts it if `wanted`.
 static void WithSpringBoard(BOOL wanted, void (^use)(NSError *)) {
+  gAlert = NO;
   if (!wanted && !gLast.springBoard) {
     use(nil);
     return;
   }
   if (gLast.state == SRNotRunning || !gLast) {
     use(Error(@"SpringBoard runs beside the app under test, and none runs"));
+    return;
+  }
+  if (gHingeAngle) {
+    use(wanted ? Error(@"SpringBoard is there only while the iPhone Duo is closed: set XCUIDevice.shared.hinge.angle to 0 first") : nil);
     return;
   }
   BOOL home = wanted && !gHome && gLast.state == SRBackground;
@@ -193,7 +200,8 @@ static void WithSpringBoard(BOOL wanted, void (^use)(NSError *)) {
   void (^whenReady)(NSDictionary *) = ^(NSDictionary *answer) {
     if (answer[@"value"]) {
       Heard(t, @{ @"springboard": answer[@"value"][@"pid"] });
-      if ([answer[@"value"][@"alert"] boolValue]) {
+      gAlert = [answer[@"value"][@"alert"] boolValue];
+      if (gAlert) {
         ReportAlert(SpringBoard());
       }
     }
@@ -218,14 +226,14 @@ static NSMutableDictionary<NSString *, NSString *> *DeviceSettings(void) {
   });
   return settings;
 }
-static void Set(NSString *key, NSString *value, void (^done)(NSError *)) {
-  DeviceSettings()[key] = value;
+static void Set(NSDictionary<NSString *, NSString *> *changes, void (^done)(NSError *)) {
+  [DeviceSettings() addEntriesFromDictionary:changes];
   SRTarget *t = Foreground();
   if (!t) {
     done(nil);
     return;
   }
-  [t.peer send:@{ @"op": @"set", @"settings": @{ key: value } } reply:^(NSDictionary *answer) {
+  [t.peer send:@{ @"op": @"set", @"settings": changes } reply:^(NSDictionary *answer) {
     done(answer[@"error"]);
   }];
 }
@@ -831,6 +839,10 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     }];
   });
 }
+// Asked of an iPhone Duo: the screen in use is always the first.
+- (void)_XCT_requestScreenIdentifiersWithReply:(void (^)(NSArray<NSNumber *> *, NSError *))reply {
+  reply(@[ @1 ], nil);
+}
 // The picture of the app in front, else of the runner: what the screen would show. One that just started is given time to
 // draw.
 - (void)_XCT_requestScreenshot:(id)request withReply:(void (^)(id, NSError *))reply {
@@ -935,7 +947,34 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
     completion(nil);   // unknown or lying flat: the interface stays
     return;
   }
-  Set(@"orientation", names[orientation - 1], completion);
+  Set(@{ @"orientation": names[orientation - 1] }, completion);
+}
+- (void)_XCT_getHingeAngleWithCompletion:(void (^)(NSNumber *, NSError *))completion {
+  completion(@(gHingeAngle), nil);
+}
+// The app gets the nearest of the postures that SkyRoom has. SpringBoard is there only for a closed phone (settings.m).
+- (void)_XCT_setHingeAngle:(double)angle completion:(void (^)(NSError *))completion {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{   // XCTest turns the places of elements by the size of the display that they say they are on, the first
+    SRReplaceMethod(NSClassFromString(@"XCUILocalDeviceScreenDataSource"), NSSelectorFromString(@"_displayWithIdentifier:"), ^id(id self, long long identifier) {
+      return [NSClassFromString(@"CADisplay") valueForKey:@"displays"][gHingeAngle != 0];
+    });
+  });
+  double degrees = angle * 180 / M_PI;
+  NSString *posture = degrees < 65 ? @"closed" : degrees < 155 ? @"partially-open" : @"open";
+  double nearest = [@{ @"closed": @0, @"partially-open": @(130 * M_PI / 180), @"open": @(M_PI) }[posture] doubleValue];
+  if (nearest == gHingeAngle) {
+    completion(nil);
+    return;
+  }
+  WithSpringBoard(NO, ^(NSError *error) {
+    if (gLast.state == SRBackground || gAlert) {
+      completion(Error(@"skyroom test folds the iPhone Duo only while the app under test is in front, without an alert of iOS over it"));
+      return;
+    }
+    gHingeAngle = nearest;
+    Set(@{ @"posture": posture, @"springboard": gHingeAngle ? @"off" : @"on" }, completion);
+  });
 }
 // Ends the app, as iOS does. It forgets the answer when it is launched again (system/privacy.m).
 - (void)_XCT_resetAuthorizationStatusForBundleIdentifier:(NSString *)bundleID resourceIdentifier:(NSString *)resource reply:(void (^)(BOOL, NSError *))reply {
@@ -958,7 +997,7 @@ static void Ask(int pid, NSDictionary *request, void (^reply)(id, NSError *)) {
 }
 - (void)_XCT_updateAppearanceMode:(NSInteger)appearance completion:(void (^)(NSError *))completion {
   gAppearance = appearance == 2 ? 2 : 1;
-  Set(@"appearance", gAppearance == 2 ? @"dark" : @"light", completion);
+  Set(@{ @"appearance": gAppearance == 2 ? @"dark" : @"light" }, completion);
 }
 - (void)_XCT_getSimulatedLocationWithReply:(void (^)(id, NSError *))reply {
   reply(gLocation, nil);
