@@ -59,7 +59,7 @@ static NSArray<NSString *> *Confined(NSArray<NSString *> *argv, NSString *profil
     // what the user told the app or SkyRoom to read
     if ([kv hasPrefix:@"DYLD_INSERT_LIBRARIES="] || [kv hasPrefix:@"DYLD_FRAMEWORK_PATH="] || [kv hasPrefix:@"DYLD_LIBRARY_PATH="]) {
       [readable addObjectsFromArray:[value componentsSeparatedByString:@":"]];
-    } else if (([kv hasPrefix:@"AUDIO_INPUT="] || [kv hasPrefix:@"CAMERA_INPUT="] || [kv hasPrefix:@"NETWORK_REPLAY="]) && value.absolutePath) {
+    } else if (([kv hasPrefix:@"AUDIO_INPUT="] || [kv hasPrefix:@"CAMERA_INPUT="] || [kv hasPrefix:@"NETWORK_REPLAY="] || [kv hasPrefix:@"SKYROOM_TEST_RUNNER="]) && value.absolutePath) {
       [readable addObject:value];
     } else if ([kv hasPrefix:@"NETWORK_RECORD="] && value.absolutePath) {
       [writable addObject:value];

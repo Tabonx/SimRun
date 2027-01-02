@@ -83,8 +83,7 @@ NSString *SRShellAppID(void) {
   });
   return app;
 }
-static void Register(void) {
-  NSDictionary *record = Record();
+static void Register(NSDictionary *record) {
   NSMutableArray *extensions = [NSMutableArray array];
   for (NSDictionary *extension in [record[@"_LSBundlePlugins"] allValues]) {
     [extensions addObject:[[NSClassFromString(@"ICLAppExtensionRecord") alloc] initWithLegacyRecordDictionary:extension]];
@@ -280,7 +279,10 @@ void SRShellProcessStart(void) {
     [[self valueForKey:@"delegate"] notificationTextInputView:self didConfirmText:field.text forAction:[self valueForKey:@"action"]];
     field.text = nil;
   });
-  Register();
+  Register(Record());
+  if (Record()[@"TestRunner"]) {
+    Register(Record()[@"TestRunner"]);
+  }
   SRLookServe();
   SRContentServe();
   Serve();

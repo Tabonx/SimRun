@@ -240,6 +240,7 @@ static void Launch(SRTarget *t, NSArray *arguments, NSDictionary *environment, N
   [env addEntriesFromDictionary:environment];
   env[@"SKYROOM_ACCESSIBILITY"] = @"1";
   env[@"SKYROOM_AUTOMATION_SUPPORT"] = plan[@"automationSupport"];
+  env[@"SKYROOM_TEST_RUNNER"] = NSBundle.mainBundle.bundlePath;
   env[@"SKYROOM_PRIVACY_RESET"] = [t.forgotten componentsJoinedByString:@","];
   t.forgotten = nil;
   NSMutableArray *settings = [NSMutableArray array];
